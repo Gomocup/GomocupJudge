@@ -1470,7 +1470,7 @@ if __name__ == "__main__":
     else:
         engine_ratings = [0 for i in range(len(engines))]
     rating_diff = int(tournament.get("rating_diff", "0"))
-    is_tournament = tournament["tournament"]
+    is_tournament = int(tournament["tournament"]) > 0
     time_turn = tournament["time_turn"]
     time_match = tournament["time_match"]
     tolerance = tournament["tolerance"]
@@ -1601,7 +1601,7 @@ if __name__ == "__main__":
                 cur_client.process(output_queue)
         elif sinstr[0].lower() == "ok":
             if cur_client.ask == "match":
-                cur_client.started == True
+                cur_client.started = True
                 cur_client.save_pos("")
             elif cur_client.ask == "real_time_pos":
                 cur_client.sent_real_time_pos = True
