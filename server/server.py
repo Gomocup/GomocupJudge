@@ -12,7 +12,6 @@ from queue import Queue, Empty
 import subprocess
 import random
 import html
-import paramiko
 
 
 def get_md5(curpath, engine):
@@ -1537,6 +1536,8 @@ class Ftp_Queue:
 
 def ssh_connect():
     if remote_info:
+        import paramiko
+
         ssh_server = remote_info[0]
         if ":" in ssh_server:
             ssh_server, port = remote_info[0].rsplit(":", 1)

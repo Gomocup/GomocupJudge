@@ -219,8 +219,9 @@ python -m twine check dist/*
 ```
 
 Publishing to PyPI is automated via `.github/workflows/publish.yml`:
-1. Bump `__version__` in `src/gomocup/__init__.py` and commit/push to `master`.
-2. Create and publish a GitHub Release tagged `v<version>` (matching `__version__`).
-3. GitHub Actions runs `pytest`, builds the sdist and universal wheel, checks metadata with `twine`, and uploads to PyPI via Trusted Publishing (OIDC).
+1. Bump `__version__` in `src/gomocup/__init__.py` following **SemVer (`MAJOR.MINOR.PATCH`)** — `PATCH` for bug fixes/docs, `MINOR` for backward-compatible features or new subtools, `MAJOR` for breaking API/CLI/report-schema changes (PEP 440 pre-releases like `0.2.0rc1` are allowed).
+2. Commit and push to `master`.
+3. Create and publish a GitHub Release tagged `v<version>` (matching `__version__`).
+4. GitHub Actions runs `pytest`, builds the sdist and universal wheel, checks metadata with `twine`, and uploads to PyPI via Trusted Publishing (OIDC).
 
 > Note: Because `gomocup` is pure Python with no C/C++ extensions, only a single `py3-none-any.whl` and `.tar.gz` sdist are built—no multi-OS / multi-Python wheel matrix is required.

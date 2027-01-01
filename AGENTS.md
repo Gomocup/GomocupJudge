@@ -44,6 +44,14 @@ python -m build
 python -m twine check dist/*
 ```
 
+## Versioning Policy (SemVer)
+
+Follow **Semantic Versioning (`MAJOR.MINOR.PATCH`)** with PEP 440 pre-releases when needed (e.g., `0.2.0rc1`):
+- **`PATCH`** (`0.1.x`): bug fixes, error message/docs tweaks, internal refactors with no API, CLI, or report-schema changes.
+- **`MINOR`** (`0.x.0` / `1.x.0`): backward-compatible features, new subpackages/CLI commands (e.g., `gomocup.rating`, `gomocup.opening`, packaging `server/`).
+- **`MAJOR`** (`x.0.0`): breaking changes to public Python APIs, CLI flags/behavior, or incompatible JSON report schema changes.
+- GitHub Release tags must be `v<version>` (e.g., `v0.1.0`), matching `__version__` in `src/gomocup/__init__.py`.
+
 ## Release Checklist
 
 1. Bump `__version__` in `src/gomocup/__init__.py`.
