@@ -57,4 +57,7 @@ Follow **Semantic Versioning (`MAJOR.MINOR.PATCH`)** with PEP 440 pre-releases w
 1. Bump `__version__` in `src/gomocup/__init__.py`.
 2. Ensure `pytest tests/` and `python -m build && python -m twine check dist/*` pass.
 3. Commit and push to `master`.
-4. Publish a GitHub Release tagged `v<version>` to trigger `.github/workflows/publish.yml` (PyPI Trusted Publishing).
+4. Ensure CI on `master` is green.
+5. Publish a GitHub Release tagged `v<version>` to trigger `.github/workflows/publish.yml` (PyPI Trusted Publishing):
+   - When the `gh` CLI is available and authenticated, agents may run `gh release create v<version> --target master --generate-notes` (only after explicit user confirmation).
+   - Otherwise, ask the user to publish the release in the GitHub web UI (`Releases → Draft a new release`, tag `v<version>`).
