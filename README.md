@@ -27,7 +27,8 @@ For detailed usage, configuration, and developer guides on each component, pleas
 │   └── client.py           # Renju Caffe client wrapper (see wrapper21/README.md)
 ├── doc/                    # Documentation folder
 │   └── GomocupProtocol.md  # Detailed Gomocup AI protocol specifications
-├── test_zip_rules.py       # CLI tool to test engine rule compatibility of ZIP packages
+├── tools/                  # Participant & organizer tools (see tools/README.md)
+│   └── test_zip_rules.py   # CLI tool to validate engine ZIP archives & rule compatibility
 └── README.md               # Main project documentation (this file)
 ```
 
@@ -48,24 +49,20 @@ pip install psutil paramiko
 
 ## Auxiliary Tools
 
-### 1. Engine Rule Tester (`test_zip_rules.py`)
-A verification CLI tool designed to test if an engine ZIP package complies with the Gomocup protocol and correctly supports rules (Freestyle, Fastgame, Standard, Renju, Caro).
-
-For each format, the tool runs:
-1. **Single-point checks**: Preloads specific boards to check next-move validity. If it fails, the format fails immediately, skipping self-play to save time.
-2. **Self-play checks**: Launches a game between two instances of the engine from the opening `b2e2e3` to check for crashes or timeouts.
+### 1. Engine Compatibility Tester (`tools/test_zip_rules.py`)
+A verification CLI tool designed to validate if an engine ZIP package complies with the Gomocup protocol layout, naming rules, and category rules (Freestyle, Fastgame, Freestyle15, Standard, Renju, Caro), generating a SHA-256-bound JSON compatibility report. See [tools/README.md](file:///d:/Programming/CPP/Gomocup/Organization/GomocupJudge/tools/README.md) for full details.
 
 To run the tester:
 ```bash
-python test_zip_rules.py <PATH_TO_ZIP_1> [<PATH_TO_ZIP_2> ...]
+python tools/test_zip_rules.py <PATH_TO_ZIP_1> [<PATH_TO_ZIP_2> ...]
 ```
 Examples:
 ```bash
-# Test a single engine zip file
-python test_zip_rules.py client/temp/engine/TITO14.zip
+# Test a single engine zip file and generate JSON report
+python tools/test_zip_rules.py client/temp/engine/TITO14.zip
 
-# Test multiple engines at once
-python test_zip_rules.py client/temp/engine/TITO14.zip client/temp/engine/SWINE15.zip client/temp/engine/PISQ7.zip
+# Fast position-only check across multiple engines
+python tools/test_zip_rules.py --only-rule client/temp/engine/TITO14.zip client/temp/engine/SWINE15.zip client/temp/engine/PISQ7.zip
 ```
 
 ### 2. Experimental Wrapper Clients

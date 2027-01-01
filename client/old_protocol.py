@@ -48,8 +48,9 @@ class old_protocol(object):
             + min((self.timeout_match - self.timeused), self.timeout_turn)
         ) / 1000.0
         start = time.time()
+        popen_cmd = [self.cmd] if os.path.isfile(self.cmd) else shlex.split(self.cmd)
         proc = subprocess.Popen(
-            shlex.split(self.cmd),
+            popen_cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             cwd=self.working_dir,
@@ -70,10 +71,16 @@ class old_protocol(object):
             pass
 
         def kill_proc(p):
-            _pp = psutil.Process(p.pid)
-            for pp in _pp.children(recursive=True):
-                pp.kill()
-            _pp.kill()
+            try:
+                _pp = psutil.Process(p.pid)
+                for pp in _pp.children(recursive=True):
+                    try:
+                        pp.kill()
+                    except Exception:
+                        pass
+                _pp.kill()
+            except Exception:
+                pass
 
         timer = Timer(timeout_sec, kill_proc, [proc])
         try:
@@ -140,9 +147,12 @@ class old_protocol(object):
         return msg
 
     def read_tah(self):
-        f = open(os.path.join(self.working_dir, "TAH.DAT"), "r")
-        l = f.readline().strip().split(",")
-        f.close()
+        tah_path = os.path.join(self.working_dir, "TAH.DAT")
+        with open(tah_path, "r") as f:
+            raw = f.readline().strip()
+        if not raw or "," not in raw:
+            raise RuntimeError(f"Invalid TAH.DAT output: {raw!r}")
+        l = raw.split(",")
         return int(l[1]), int(l[0])
 
     def turn(self, x, y):
@@ -167,11 +177,11 @@ class old_protocol(object):
         return msg, x, y
 
     def clean(self):
-        os.remove(os.path.join(self.working_dir, "MSG.DAT"))
-        os.remove(os.path.join(self.working_dir, "TAH.DAT"))
-        os.remove(os.path.join(self.working_dir, "TIMEOUTS.DAT"))
-        os.remove(os.path.join(self.working_dir, "INFO.DAT"))
-        os.remove(os.path.join(self.working_dir, "PLOCHA.DAT"))
+        for fname in ("MSG.DAT", "TAH.DAT", "TIMEOUTS.DAT", "INFO.DAT", "PLOCHA.DAT"):
+            try:
+                os.remove(os.path.join(self.working_dir, fname))
+            except OSError:
+                pass
 
 
 def main():

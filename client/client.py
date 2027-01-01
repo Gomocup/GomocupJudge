@@ -9,6 +9,7 @@ import time
 import base64
 
 from ai_match import ai_match
+from engine_selector import detect_cpu_isa, select_executable
 from utility import *
 
 
@@ -39,6 +40,7 @@ class client(object):
             if fname.lower().endswith(".zip") or fname.lower().endswith(".exe"):
                 self.engine += [(fname, self.md5(os.path.join(self.engine_dir, fname)))]
         self.is_os_64bit = platform.machine().endswith("64")
+        self.supported_isa = detect_cpu_isa()
 
         self.settings = {}
         self.settings["real_time_pos"] = 0
@@ -51,6 +53,8 @@ class client(object):
 
     def display_info(self):
         print("System is " + ("64" if self.is_os_64bit else "32") + "bit")
+        isa_str = ", ".join(sorted(self.supported_isa)) if self.supported_isa else "generic only"
+        print("Supported CPU ISA: " + isa_str)
         for engine in self.engine:
             print(engine[0], engine[1])
 
@@ -165,113 +169,19 @@ class client(object):
                             pass
 
                 def get_cmd_protocol(md5):
-                    all_exes = [f for f in os.listdir(os.path.join(self.match_dir, md5)) if f.lower().endswith(".exe")]
-                    if not all_exes:
-                        raise FileNotFoundError("No executable found in engine directory")
-
-                    if len(all_exes) == 1:
-                        fname = all_exes[0]
-                        cmd = os.path.join(self.match_dir, md5, fname).replace("\\", "/")
-                        protocol = "new" if fname.lower().startswith("pbrain") else "old"
-                        return cmd, protocol
-
-                    # Filter based on protocol preference: prefer pbrain (new) over non-pbrain (old)
-                    exe_list = []
-                    has_pbrain = False
-                    for fname in all_exes:
-                        if fname.lower().startswith("pbrain"):
-                            if has_pbrain:
-                                exe_list += [fname]
-                            else:
-                                exe_list = [fname]
-                                has_pbrain = True
-                        else:
-                            if not has_pbrain:
-                                exe_list += [fname]
-
-                    # Map target rule and size
-                    if rule & 4:
-                        target_rule = "renju"
-                    elif rule & 8:
-                        target_rule = "caro"
-                    elif rule & 1:
-                        target_rule = "standard"
-                    else:
-                        target_rule = "freestyle"
-                    target_size = str(board_size)
-
-                    valid_rules = ["freestyle", "standard", "renju", "caro"]
-                    valid_sizes = ["15", "20"]
-
-                    def get_file_rule_size(fname):
-                        base = os.path.splitext(fname)[0].lower()
-                        # Strip 64-bit suffix if present at the end
-                        if base.endswith("_64"):
-                            base = base[:-3]
-                        elif base.endswith("-64"):
-                            base = base[:-3]
-                        elif base.endswith("64"):
-                            base = base[:-2]
-
-                        # Check _{rule}-{size}
-                        for r in valid_rules:
-                            for s in valid_sizes:
-                                suffix = f"_{r}-{s}"
-                                if base.endswith(suffix):
-                                    return r, s
-                        # Check _{rule}
-                        for r in valid_rules:
-                            suffix = f"_{r}"
-                            if base.endswith(suffix):
-                                return r, None
-                        # Check _{size}
-                        for s in valid_sizes:
-                            suffix = f"_{s}"
-                            if base.endswith(suffix):
-                                return None, s
-                        return None, None
-
-                    def score_candidate(fname):
-                        file_rule, file_size = get_file_rule_size(fname)
-                        if file_rule is not None and file_rule != target_rule:
-                            compat = 0
-                        elif file_size is not None and file_size != target_size:
-                            compat = 0
-                        else:
-                            if file_rule == target_rule and file_size == target_size:
-                                compat = 4
-                            elif file_rule == target_rule:
-                                compat = 3
-                            elif file_size == target_size:
-                                compat = 2
-                            else:
-                                compat = 1
-                        arch_match = (self.is_os_64bit and "64" in fname) or (
-                            not self.is_os_64bit and "64" not in fname
+                    match_dir = os.path.join(self.match_dir, md5)
+                    exe_path, protocol, sel_info = select_executable(
+                        match_dir,
+                        rule,
+                        board_size,
+                        self.is_os_64bit,
+                        supported_isa=self.supported_isa,
+                    )
+                    if not exe_path:
+                        raise FileNotFoundError(
+                            sel_info["error"] or "No executable found in engine directory"
                         )
-                        return compat, arch_match
-
-                    candidates_with_scores = []
-                    for fname in exe_list:
-                        score = score_candidate(fname)
-                        candidates_with_scores.append((score, fname))
-
-                    # If the maximum compatibility is 0, fall back to treating them all as generic (compat = 1)
-                    max_compat = max(score[0] for score, fname in candidates_with_scores)
-                    if max_compat == 0:
-                        candidates_with_scores = []
-                        for fname in exe_list:
-                            arch_match = (self.is_os_64bit and "64" in fname) or (
-                                not self.is_os_64bit and "64" not in fname
-                            )
-                            candidates_with_scores.append(((1, arch_match), fname))
-
-                    # Sort by score: compatibility_score (descending), arch_match (descending)
-                    candidates_with_scores.sort(key=lambda x: (x[0][0], x[0][1]), reverse=True)
-                    fname = candidates_with_scores[0][1]
-
-                    cmd = os.path.join(self.match_dir, md5, fname).replace("\\", "/")
-                    protocol = "new" if fname.lower().startswith("pbrain") else "old"
+                    cmd = exe_path.replace("\\", "/")
                     return cmd, protocol
 
                 cmd_1, protocol_1 = get_cmd_protocol(md5_1)

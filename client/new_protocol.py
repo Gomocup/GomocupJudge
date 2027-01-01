@@ -1,6 +1,7 @@
 import subprocess, shlex
 import psutil
 import copy
+import os
 import time
 import sys
 from utility import *
@@ -44,8 +45,9 @@ class new_protocol(object):
                 if board[i][j][0] != 0:
                     self.piece[board[i][j][0]] = (i, j)
 
+        popen_cmd = [cmd] if os.path.isfile(cmd) else shlex.split(cmd)
         self.process = subprocess.Popen(
-            shlex.split(cmd),
+            popen_cmd,
             shell=False,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -128,18 +130,30 @@ class new_protocol(object):
             + min((self.timeout_match - self.timeused), self.timeout_turn)
         ) / 1000.0
         start = time.time()
+        exit_detected_at = None
         while True:
             try:
                 buf = self.queue.get_nowait()
             except Empty:
+                if self.process.poll() is not None:
+                    if exit_detected_at is None:
+                        exit_detected_at = time.time()
+                    elif time.time() - exit_detected_at >= 0.2:
+                        raise RuntimeError(
+                            f"Engine exited unexpectedly (code {self.process.returncode})"
+                        )
                 if time.time() - start > timeout_sec:
                     break
                 time.sleep(0.01)
             else:
                 # print('<===', buf)
                 # sys.stdout.flush()
-                if buf.lower().startswith("message"):
+                stripped = buf.strip()
+                lower = stripped.lower()
+                if lower.startswith("message"):
                     msg += buf
+                elif lower.startswith("error"):
+                    raise RuntimeError(f"Engine error: {stripped}")
                 else:
                     try:
                         if special_rule == "swap2":
@@ -230,14 +244,29 @@ class new_protocol(object):
 
     def clean(self):
         self.resume()
-
-        self.write_to_process("END" + self.endl)
-        time.sleep(0.5)
+        try:
+            if self.process.poll() is None:
+                self.write_to_process("END" + self.endl)
+                time.sleep(0.5)
+        except Exception:
+            pass
         if self.process.poll() is None:
-            # self.process.kill()
-            for pp in self.pp.children(recursive=True):
-                pp.kill()
-            self.pp.kill()
+            try:
+                for pp in self.pp.children(recursive=True):
+                    try:
+                        pp.kill()
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            try:
+                self.pp.kill()
+            except Exception:
+                pass
+            try:
+                self.process.wait(timeout=2)
+            except Exception:
+                pass
 
 
 def main():
