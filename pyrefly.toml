@@ -1,1 +1,1 @@
-search-path = ["client"]
+search-path = ["src", "client"]

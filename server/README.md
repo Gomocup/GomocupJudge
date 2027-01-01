@@ -17,6 +17,9 @@ python server.py <TOURNAMENT_NAME> <PORT>
 Example:
 ```bash
 python server.py example 50007
+
+# Or via the unified gomocup CLI from the repository root:
+gomocup server example 50007
 ```
 
 ---

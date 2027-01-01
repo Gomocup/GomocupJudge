@@ -1,0 +1,78 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify release tag matches package version
+        if: github.event_name == 'release'
+        run: |
+          python - <<'EOF'
+          import os
+          import pathlib
+          import re
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          init_py = pathlib.Path("src/gomocup/__init__.py").read_text(encoding="utf-8")
+          version = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', init_py).group(1)
+          if tag not in (version, f"v{version}"):
+              raise SystemExit(
+                  f"Release tag {tag!r} does not match package version {version!r}"
+              )
+          print(f"Release tag {tag} matches package version {version}")
+          EOF
+
+      - name: Install build, twine, and test dependencies
+        run: python -m pip install build twine ".[test]"
+
+      - name: Run unit tests
+        run: python -m pytest tests/
+
+      - name: Build sdist and universal wheel
+        run: python -m build
+
+      - name: Check metadata with twine
+        run: python -m twine check dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+  publish:
+    name: Upload to PyPI
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'release' && github.event.action == 'published'
+    environment:
+      name: pypi
+      url: https://pypi.org/p/gomocup
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1

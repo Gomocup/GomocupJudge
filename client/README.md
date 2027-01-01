@@ -21,6 +21,10 @@ python client.py --host <HOST> --port <PORT> --dir <WORK_DIR> [--debug] [--rule 
 Example:
 ```bash
 python client.py --host localhost --port 50007 --dir C:\GomocupJudgeClient
+
+# Launch multiple isolated clients with automatic CPU affinity (localhost or remote server):
+gomocup clients --host localhost --port 50007 -n 4 --cores 0,2,4,6 --dir C:\GomocupJudgeClients
+gomocup clients --host 192.168.1.10 --port 50007 -n 4 --cores-per-client 2 --dir C:\GomocupJudgeClients
 ```
 
 ---
@@ -36,28 +40,22 @@ Under the specified `--dir` directory, the client automatically manages the foll
 
 ## Executable Suffix Selection Logic
 
-When executing an engine package containing multiple files, the client intelligently selects the best binary inside `<WORK_DIR>/match/<ENGINE_MD5>/` using the following scoring logic:
+Executable selection is implemented in the shared module `gomocup.judge.engine_selector` (`src/gomocup/judge/engine_selector.py`; re-exported via `client/engine_selector.py`) and reused by `tools/test_zip_rules.py`.
 
-1. **Protocol Preference**:
-   Executables starting with `pbrain` (new protocol) are prioritized over non-`pbrain` executables (old protocol). If any `pbrain` executable exists, non-`pbrain` ones are ignored.
+Canonical naming format:
+```text
+[pbrain-]<EngineName>[_<rule>[-<size>]][_<arch>][_<isa>].exe
+```
 
-2. **Suffix Matching**:
-   Filenames are parsed for a suffix matching the rule and board size of the match:
-   - `_{rule}-{size}`: Exact match for both rule and size (e.g., `_standard-15`). **Score: 4**
-   - `_{rule}`: Matches the rule (e.g., `_standard`). **Score: 3**
-   - `_{size}`: Matches the board size (e.g., `_15`). **Score: 2**
-   - Generic (no rule/size suffix). **Score: 1**
-   - Mismatched (specifies a different rule/size). **Score: 0**
+Selection priority (highest to lowest):
+1. **Protocol preference**: `pbrain-*` (new pipe protocol) over non-`pbrain` (legacy file-based protocol).
+2. **Rule / board size compatibility**: exact `_{rule}-{size}` (4) > `_{rule}` (3) > `_{size}` (2) > generic (1) > mismatch (0; falls back to 1 if all candidates mismatch).
+3. **OS architecture compatibility**: on 32-bit OS, avoid `_64` binaries.
+4. **Host CPU ISA support**: detects `avx512`, `avx2`, `avx`, `sse42`, `sse41`, `sse2` on the host machine and never selects an unsupported ISA binary over a supported/generic one.
+5. **Architecture preference**: on 64-bit OS, prefer `_64` over generic over `_32`.
+6. **Highest supported ISA tier**: e.g., `_avx512` > `_avx2` > `_avx` > `_sse42` > `_sse41` > `_sse2` > generic.
 
-3. **Fallback Match**:
-   If the maximum compatibility score is `0` (all executables specify different rules/sizes than current match), they are treated as generic (Score: `1`) to allow running the engine as a fallback.
-
-4. **OS Architecture Match**:
-   Checks whether the system architecture matches the executable name:
-   - On 64-bit OS: prefers files with `"64"` in the filename.
-   - On 32-bit OS: prefers files without `"64"` in the filename.
-
-The candidate with the highest tuple score `(compatibility_score, arch_match)` is selected and executed.
+Legacy aliases (`_x64`, `-64`, compact `64`, `_x86`, `-avx512`, `_avx-512`, `_avx512f`, `_sse4`) remain supported for backward compatibility.
 
 ---
 

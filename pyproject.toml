@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gomocup"
+dynamic = ["version"]
+description = "Official Python toolkit for Gomocup: engine ZIP validation, CPU ISA-aware executable selection, Gomoku/Renju/Caro protocol drivers, and tournament judge utilities."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [
+    { name = "Gomocup Organization" },
+    { name = "Tianyi Hao", email = "haotianyi0@126.com" },
+    { name = "Kai Sun", email = "sunkacin@gmail.com" },
+]
+keywords = ["gomocup", "gomoku", "renju", "caro", "board-game", "ai", "tournament"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Games/Entertainment :: Board Games",
+]
+dependencies = [
+    "psutil>=5.8",
+]
+
+[project.optional-dependencies]
+server = ["paramiko>=2.7"]
+test = ["pytest>=7.0"]
+
+[project.scripts]
+gomocup = "gomocup.cli:main"
+gomocup-test-zip = "gomocup.validator.cli:main"
+
+[project.urls]
+Homepage = "https://gomocup.org/"
+Source = "https://github.com/Gomocup/GomocupJudge"
+Issues = "https://github.com/Gomocup/GomocupJudge/issues"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "gomocup.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
