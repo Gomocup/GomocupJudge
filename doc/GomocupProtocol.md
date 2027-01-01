@@ -1,12 +1,6 @@
 # Gomoku AI Protocol
 
-Source: [Plastovicka - Gomoku AI Protocol](https://plastovicka.github.io/protocl2en.htm)
-
-﻿ Gomoku AI protocol
-
-# Gomoku AI protocol
-
- [Back to information](https://gomocup.org/detail-information/)
+Source: [Plastovicka - Gomoku AI Protocol](https://plastovicka.github.io/protocl2en.htm) | [Back to Gomocup Detail Information](https://gomocup.org/detail-information/)
 
 ## Introduction
  This document describes communication between a brain (an artificial intelligence) and a go-moku manager (a program which manages and controls a tournament). The manager creates two pipes. The first pipe is used to send commands from the manager to the brain. The second pipe is used to send replies from the brain to the manager. The brain uses standard input-output functions (scanf and printf in C, readln and writeln in Pascal,...) therefore it can be written in any programming language. The brain must be a console application, not Windows GUI. Be careful, some run-time libraries buffer the console output. For example, it is necessary to call fflush(stdout) after printf in C programs. You can also use low-level functions ReadFile and WriteFile.
@@ -18,7 +12,7 @@ Source: [Plastovicka - Gomoku AI Protocol](https://plastovicka.github.io/protocl
  The brain is required to process commands START, BEGIN, INFO, BOARD, TURN, END. The brain can ignore INFO commands which are not needed. The reply for every other command is UNKNOWN (Due to backward compatibility and possibility to extend the protocol).
 
 ## Brain's name and temporary files
- The name of the brain can contain only characters A-Z, a-z, 0-9, dash, underscore, dot. The name is required to begin with prefix "pbrain-". In the other case the brain is considered to use communication [via files (old method)](protocl1en.htm).
+ The name of the brain can contain only characters A-Z, a-z, 0-9, dash, underscore, dot. The name is required to begin with prefix "pbrain-". In the other case the brain is considered to use communication [via files (old method)](https://plastovicka.github.io/protocl1en.htm).
 ```
 
 Example:
@@ -26,7 +20,19 @@ pbrain-swine.exe
 pbrain-pisq5.exe
 
 ```
- Only the executable file is required to begin with prefix "pbrain-". The name of ZIP file does not have this prefix. There can be both 32-bit and 64-bit exe in the ZIP file, the 64-bit exe file name must have substring 64. For example, MyGomo.ZIP can contain files pbrain-MyGomo.exe and pbrain-MyGomo64.exe. The manager launches pbrain-MyGomo.exe on 32-bit OS and pbrain-MyGomo64.exe on 64-bit OS.
+ Only the executable file is required to begin with prefix "pbrain-". The name of ZIP file does not have this prefix. All executable files must be placed at the **root** of the ZIP archive (not inside a subfolder).
+
+ When a submission ZIP includes multiple builds (for different rules, board sizes, bitness, or CPU instruction sets), `GomocupJudge` selects the best root-level `.exe` using the canonical suffix standard:
+```text
+[pbrain-]<EngineName>[_<rule>[-<size>]][_<arch>][_<isa>].exe
+```
+ All suffix segments are optional and ordered left-to-right:
+ - **rule:** `freestyle`, `standard`, `renju`, `caro`
+ - **size:** `15`, `20` (combined with rule as e.g. `_renju-15`, `_standard-15`)
+ - **arch:** `64` or `32` (legacy aliases `_x64`, `_amd64`, `_x86`, trailing `64` accepted with warning)
+ - **isa:** `avx512`, `avx2`, `avx`, `sse42`, `sse41`, `sse2` (legacy aliases `_avx-512`, `_avx512f`, `_sse4.2`, `_sse4_2`, `_sse4`, `_sse4.1`, `_sse4_1` accepted with warning)
+
+ Selection priority: `rule/size compatibility` → `OS architecture compatibility` → `host CPU ISA support` (an unsupported ISA binary is never chosen over a supported or generic one) → `64-bit over 32-bit` → `highest supported ISA tier`. You can verify filenames locally with `gomocup check-suffix <exe...>` (from `pip install gomocup`).
 
  Working directory is set by the manager. It doesn't have to be the directory where the brain's executable file is saved. The brain must specify full path to all data files which it uses. It can obtain the path from function GetModuleFileName or it can look at the beginning of its command line which can be discovered from the main function parameters. The manager must put name of brain's exe file on the command line in such a form so that the brain can open the file.
 
@@ -35,7 +41,7 @@ pbrain-pisq5.exe
 ## Mandatory commands
 
 ### START [size]
- When the brain receives this command, it initializes itself and creates an empty board, but doesn't make any move yet. The parameter is size of the board. The brain must be able to play on board of size 20, because this size will be used in Gomocup tournaments. It is recommended but not required to support other board sizes. If the brain doesn't like the size, it responds ERROR. There can be a message after the ERROR word. The manager can try other sizes or it can display an error message to a user. The brain responds OK if it has been initialized successfully.
+ When the brain receives this command, it initializes itself and creates an empty board, but doesn't make any move yet. The parameter is size of the board. Current Gomocup tournaments use **size 15** (Freestyle 15, Standard, Renju, and Caro) and **size 20** (Freestyle 20 and Fastgame). Engines should support the board size(s) required for the category(ies) they enter; supporting other sizes is recommended. If the brain doesn't like the size, it responds ERROR. There can be a message after the ERROR word. The manager can try other sizes or it can display an error message to a user. The brain responds OK if it has been initialized successfully.
 ```
 
 Example:
@@ -114,11 +120,17 @@ max_memory    - memory limit (bytes, 0=no limit)
 time_left     - remaining time limit of a whole match (milliseconds)
 game_type     - 0=opponent is human, 1=opponent is brain, 2=tournament, 3=network tournament
 rule          - bitmask or sum of 1=exactly five in a row win, 2=continuous game, 4=renju, 8=caro
+                Standard Gomocup league values:
+                  0 = Freestyle (5 or more in a row wins)
+                  1 = Standard  (exact 5 in a row; overline of 6+ does not win)
+                  4 = Renju     (exact 5 for Black with 3-3/4-4/overline fouls; 5+ for White)
+                  8 = Caro (overline allowed, blocked-5 ignored; not used in the Caro league)
+                  9 = Caro      (1 + 8: exact 5, not blocked on both ends; used in Gomocup Caro league)
 evaluate      - coordinates X,Y representing current position of the mouse cursor
 folder        - folder for persistent files
 
 ```
- Information about time and memory limits is sent before the first move (after or before START command). Info time_left is sent before every move (before commands TURN, BEGIN, BOARD and SWAP2BOARD). The remaining time can be negative when the brain runs out of time. Remaining time is equal to 2147483647 if the time for a whole match is unlimited. The manager is required to send info time_left if the time is limited, so that the brain can ignore info timeout_match and only rely on info time_left.
+ Information about time and memory limits is sent before the first move (after or before START command). Do **not** reply `OK` to `INFO` commands; they expect no output. Info time_left is sent before every move (before commands TURN, BEGIN, BOARD and SWAP2BOARD). The remaining time can be negative when the brain runs out of time. Remaining time is equal to 2147483647 if the time for a whole match is unlimited. The manager is required to send info time_left if the time is limited, so that the brain can ignore info timeout_match and only rely on info time_left.
 
  Time for a match is measured from creating a process to the end of a game (but not during opponent's turn). Time for a turn includes processing of all commands except initialization (commands START, RECTSTART, RESTART). Turn limit equal to zero means that the brain should play as fast as possible (eg count only a static evaluation and don't search possible moves).
 
@@ -300,6 +312,8 @@ DONE
 ### ERROR [error message]
  The brain sends this when it receives some known command, but is not able to cope with it. For example the memory limit is too small or the board is too large. Parameter is a short message that the manager writes to a log window or to a log file. The manager can also change some game options and try action again.
 
+ **Note for `GomocupJudge`:** `GomocupJudge` fails fast upon receiving any line starting with `ERROR` rather than waiting for the turn timeout. Use `DEBUG` or `MESSAGE` for non-fatal diagnostic output; emit `ERROR` only when the engine genuinely cannot handle the command.
+
 ### MESSAGE [message]
  The message for a user. The manager can write it to some log window or to a log file. The brain is expected to send messages just before respond to some command. There must not be a new line character inside a message. Multi-line text can be sent as a sequence of two or more MESSAGE commands.
 
@@ -325,6 +339,8 @@ Example:
 
 ## Version history
 
+- 2027-01-02
+Added canonical multi-build executable naming/suffix standard (`[pbrain-]<EngineName>[_<rule>[-<size>]][_<arch>][_<isa>].exe`), updated `START [size]` for both 15×15 and 20×20 leagues, clarified Caro league bitmask `INFO rule 9` (`1 + 8`), documented silent `INFO` and `GomocupJudge` fail-fast `ERROR` handling
 - 2023-03-20
 INFO rule 8 - Caro
 - 2022-12-20
