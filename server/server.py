@@ -11,6 +11,7 @@ import base64
 from queue import Queue, Empty
 import subprocess
 import random
+import html
 import paramiko
 
 
@@ -520,12 +521,57 @@ class Tournament:
                 ratings.append((i, None, self.engines[i].rsplit(".", 1)[0], None))
         self.ratings = ratings
 
+    @staticmethod
+    def _format_score_cell(
+        wins, losses, draws, title, css_class=None, reserve_draw_line=False
+    ):
+        escaped_title = html.escape(title, quote=True)
+        attrs = []
+        if css_class:
+            attrs.append('class="' + css_class + '"')
+        attrs.append('title="' + escaped_title + '"')
+        attr_str = " ".join(attrs)
+        wl_style = "line-height:1.08"
+        if css_class == "dash unplayed":
+            wl_style += ";color:#888"
+        content = (
+            '<DIV class="wl" style="'
+            + wl_style
+            + '">'
+            + str(wins)
+            + ":"
+            + str(losses)
+            + "</DIV>"
+        )
+        if draws > 0:
+            content += (
+                '<DIV class="dr" style="font-size:0.72em;line-height:1.0;opacity:0.75;margin-top:1px">='
+                + str(draws)
+                + "</DIV>"
+            )
+        elif reserve_draw_line:
+            content += (
+                '<DIV class="dr" aria-hidden="true" style="font-size:0.72em;line-height:1.0;margin-top:1px">&nbsp;</DIV>'
+            )
+        return "<TD " + attr_str + ">" + content + "</TD>"
+
     def print_table(self):
         result_path = self.curpath + slash + "result" + slash + tur_name
         self.compute_elo()
-        fout = open(result_path + slash + "_table.html", "w")
+        fout = open(result_path + slash + "_table.html", "w", encoding="utf-8")
         fout.write(
-            '<HTML>\n<HEAD>\n<TITLE>Piskvork tournament result</TITLE>\n<LINK href="piskvork.css" type=text/css rel=stylesheet>\n</HEAD>\n'
+            "<HTML>\n<HEAD>\n"
+            '<META charset="utf-8">\n'
+            "<TITLE>Piskvork tournament result</TITLE>\n"
+            '<LINK href="piskvork.css" type=text/css rel=stylesheet>\n'
+            "<STYLE>\n"
+            "table.result td { vertical-align: middle; font-variant-numeric: tabular-nums; }\n"
+            "table.result td.unplayed { color: #888; }\n"
+            "table.result .wl { line-height: 1.08; }\n"
+            "table.result .dr { font-size: 0.72em; line-height: 1.0; opacity: 0.75; margin-top: 1px; }\n"
+            "table.result tfoot td { border: none; background: transparent; text-align: left; font-size: 11px; color: #555; padding: 4px 2px 0; }\n"
+            "</STYLE>\n"
+            "</HEAD>\n"
         )
         fout.write("<BODY>\n")
         fout.write('<TABLE border=1 class="result">\n')
@@ -542,8 +588,8 @@ class Tournament:
                 "<TH><NUM>"
                 + str(cur_rank)
                 + "</NUM><BR/><NAME>"
-                + short_name
-                + "<NAME></TH>"
+                + html.escape(short_name)
+                + "</NAME></TH>"
             )
         fout.write("</TR>\n")
         cur_rank = 0
@@ -555,51 +601,89 @@ class Tournament:
                 rating_str = "-"
             else:
                 rating_str = str(rating)
+            total_games = cur_lresult[0] + cur_lresult[1] + cur_lresult[2]
+            total_title = (
+                cur_name
+                + " total: "
+                + str(cur_lresult[0])
+                + "W "
+                + str(cur_lresult[1])
+                + "L "
+                + str(cur_lresult[2])
+                + "D ("
+                + str(total_games)
+                + " games)"
+            )
+            row_has_draws = cur_lresult[2] > 0
             fout.write(
                 "<TR><TD><NUM>"
                 + str(cur_rank)
                 + "</NUM></TD><TD><NAME>"
-                + cur_name
+                + html.escape(cur_name)
                 + "</NAME></TD><TD>"
                 + rating_str
-                + "</TD><TD>"
-                + str(cur_lresult[0])
-                + ":"
-                + str(cur_lresult[1])
                 + "</TD>"
+                + self._format_score_cell(
+                    cur_lresult[0],
+                    cur_lresult[1],
+                    cur_lresult[2],
+                    total_title,
+                    reserve_draw_line=row_has_draws,
+                )
             )
             for engine_id_2, rating_2, engine_name_2, rating_m_2 in self.ratings:
                 if engine_id == engine_id_2:
                     fout.write('<TD class="dash">-</TD>')
                 else:
                     cur_mresult = self.mresult[engine_id][engine_id_2]
-                    winf = cur_mresult[0] - cur_mresult[1]
-                    if winf > 0:
-                        fout.write(
-                            '<TD class="win">'
-                            + str(cur_mresult[0])
-                            + ":"
-                            + str(cur_mresult[1])
-                            + "</TD>"
-                        )
-                    elif winf == 0:
-                        fout.write(
-                            '<TD class="draw">'
-                            + str(cur_mresult[0])
-                            + ":"
-                            + str(cur_mresult[1])
-                            + "</TD>"
-                        )
+                    wins, losses, draws = cur_mresult[0], cur_mresult[1], cur_mresult[2]
+                    match_games = wins + losses + draws
+                    if match_games == 0:
+                        css_class = "dash unplayed"
+                        match_title = cur_name + " vs " + engine_name_2 + ": not played"
                     else:
-                        fout.write(
-                            '<TD class="loss">'
-                            + str(cur_mresult[0])
-                            + ":"
-                            + str(cur_mresult[1])
-                            + "</TD>"
+                        winf = wins - losses
+                        if winf > 0:
+                            css_class = "win"
+                        elif winf == 0:
+                            css_class = "draw"
+                        else:
+                            css_class = "loss"
+                        match_title = (
+                            cur_name
+                            + " vs "
+                            + engine_name_2
+                            + ": "
+                            + str(wins)
+                            + "W "
+                            + str(losses)
+                            + "L "
+                            + str(draws)
+                            + "D ("
+                            + str(match_games)
+                            + " games)"
                         )
+                    fout.write(
+                        self._format_score_cell(
+                            wins,
+                            losses,
+                            draws,
+                            match_title,
+                            css_class,
+                            reserve_draw_line=row_has_draws,
+                        )
+                    )
             fout.write("</TR>\n")
-        fout.write("</TBODY>\n</TABLE>\n</BODY>\n</HTML>\n")
+        fout.write("</TBODY>\n")
+        colspan = 4 + len(self.ratings)
+        fout.write(
+            "<TFOOT><TR><TD colspan=\""
+            + str(colspan)
+            + '" style="border:none;background:transparent;text-align:left;font-size:11px;color:#555;padding:4px 2px 0;">'
+            "W:L = Wins:Losses &nbsp;|&nbsp; =D = Draws (shown when &gt; 0; hover cell for details)"
+            "</TD></TR></TFOOT>\n"
+        )
+        fout.write("</TABLE>\n</BODY>\n</HTML>\n")
         fout.close()
         ssh_upload(result_path + slash + "_table.html", False)
 
