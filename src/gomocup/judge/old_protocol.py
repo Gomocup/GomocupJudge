@@ -4,6 +4,7 @@ import time
 import psutil
 import os
 from threading import Timer
+from gomocup.judge.sandbox import check_process_violations, hidden_window_popen_kwargs
 from gomocup.protocol.utility import get_dir_size, pos_to_str, psq_to_psq, str_to_pos
 
 
@@ -20,6 +21,7 @@ class old_protocol(object):
         folder="./",
         working_dir="./",
         tolerance=1000,
+        enforce_sandbox=False,
     ):
         self.cmd = cmd
         self.board = copy.deepcopy(board)
@@ -31,6 +33,8 @@ class old_protocol(object):
         self.folder = folder
         self.working_dir = working_dir
         self.tolerance = tolerance
+        self.enforce_sandbox = enforce_sandbox
+        self.violations = []
         self.timeused = 0
 
         self.vms_memory = 0
@@ -48,6 +52,7 @@ class old_protocol(object):
             + min((self.timeout_match - self.timeused), self.timeout_turn)
         ) / 1000.0
         start = time.time()
+        popen_kwargs = hidden_window_popen_kwargs()
         popen_cmd = [self.cmd] if os.path.isfile(self.cmd) else shlex.split(self.cmd)
         proc = subprocess.Popen(
             popen_cmd,
@@ -55,6 +60,7 @@ class old_protocol(object):
             stderr=subprocess.PIPE,
             cwd=self.working_dir,
             shell=False,
+            **popen_kwargs,
         )
         try:
             pp = psutil.Process(proc.pid)
@@ -69,6 +75,17 @@ class old_protocol(object):
             self.vms_memory = max(self.vms_memory, m)
         except:
             pass
+        found_violations = check_process_violations(proc.pid)
+        if found_violations:
+            for item in found_violations:
+                if item not in self.violations:
+                    self.violations.append(item)
+            if self.enforce_sandbox:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                raise RuntimeError("Sandbox violation: " + "; ".join(found_violations))
 
         def kill_proc(p):
             try:

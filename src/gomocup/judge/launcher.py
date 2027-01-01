@@ -157,7 +157,15 @@ def _default_repo_path(*parts):
     return os.path.abspath(os.path.join(os.getcwd(), *parts))
 
 
-def run_server(tournament, port, server_dir=None, dry_run=False):
+def run_server(
+    tournament,
+    port,
+    server_dir=None,
+    dry_run=False,
+    web_host="127.0.0.1",
+    web_port=8080,
+    no_web=False,
+):
     """Launch the GomocupJudge tournament server."""
     sdir = os.path.abspath(server_dir) if server_dir else _default_repo_path("server")
     script = os.path.join(sdir, "server.py")
@@ -168,6 +176,10 @@ def run_server(tournament, port, server_dir=None, dry_run=False):
         raise FileNotFoundError(f"Tournament config not found at {cfg}")
 
     cmd = [sys.executable, "server.py", tournament, str(port)]
+    if no_web:
+        cmd.append("--no-web")
+    else:
+        cmd.extend(["--web-host", str(web_host), "--web-port", str(int(web_port))])
     print(f"[SERVER] cwd={sdir}", flush=True)
     print(f"[SERVER] cmd={' '.join(cmd)}", flush=True)
     if dry_run:

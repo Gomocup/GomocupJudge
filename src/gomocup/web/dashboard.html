@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GomocupJudge Dashboard</title>
+<style>
+:root {
+  --brand: #0f766e;
+  --brand-hover: #0d9488;
+  --brand-dark: #115e59;
+  --brand-soft: #f0fdfa;
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --muted: #334155;
+  --subtle: #64748b;
+  --danger: #dc2626;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 4px 16px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 14px; line-height: 1.5; }
+.header { background: linear-gradient(135deg, #0f172a 0%, #115e59 60%, #0f766e 100%); color: #fff; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; box-shadow: var(--shadow); }
+.header-brand { display: flex; align-items: center; gap: 12px; }
+.logo-mark { width: 34px; height: 34px; border-radius: 9px; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem; }
+.header h1 { margin: 0; font-size: 1.18rem; font-weight: 750; letter-spacing: -0.02em; }
+.header-sub { font-size: 0.8rem; color: rgba(255,255,255,0.78); }
+.header-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: rgba(255,255,255,0.16); color: #fff; }
+.pill.live { background: #16a34a; }
+.pill.err { background: #dc2626; }
+.wrap { max-width: 1340px; margin: 0 auto; padding: 18px 20px 40px; }
+.wrap.wide { max-width: none; }
+.topbar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab-btn { border: 1px solid var(--border-strong); background: var(--surface); color: var(--muted); padding: 8px 15px; border-radius: var(--radius-sm); font-weight: 600; font-size: 0.87rem; cursor: pointer; transition: all .15s; }
+.tab-btn:hover { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-dark); }
+.tab-btn.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.tur-picker { display: flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 600; color: var(--muted); }
+.tur-picker select { width: auto; min-width: 180px; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 18px; }
+.card h2 { margin: 0 0 12px; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.card h3 { margin: 14px 0 8px; font-size: 0.94rem; font-weight: 700; color: var(--muted); }
+.muted { color: var(--subtle); font-size: 0.84rem; }
+.progress-bar { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.progress-fill { height: 100%; background: var(--brand); transition: width .3s; }
+.live-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+.game-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px; cursor: pointer; transition: transform .12s, border-color .15s; }
+.game-card:hover { transform: translateY(-2px); border-color: var(--brand); }
+.game-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.86rem; }
+.game-players { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 600; font-size: 0.86rem; }
+.stone-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: middle; margin-right: 4px; border: 1px solid #334155; }
+.stone-dot.b { background: #111827; }
+.stone-dot.w { background: #f8fafc; }
+.board-box { display: flex; justify-content: center; align-items: center; }
+canvas.gomoku-board { max-width: 100%; height: auto; border-radius: 6px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+th { background: var(--surface-muted); color: var(--subtle); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; padding: 9px 10px; border-bottom: 1px solid var(--border-strong); text-align: center; white-space: nowrap; }
+th.left, td.left { text-align: left; }
+td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--brand-soft); }
+td.cell-win { background: #bae6fd; color: #0c4a6e; font-weight: 600; }
+td.cell-loss { background: #fef08a; color: #713f12; font-weight: 600; }
+td.cell-even { background: #bbf7d0; color: #14532d; font-weight: 600; }
+td.cell-self { background: #f1f5f9; color: #94a3b8; }
+td.cell-unplayed { background: #f8fafc; color: #cbd5e1; }
+.score-main { display: block; line-height: 1.15; }
+.score-draw { display: block; font-size: 0.72rem; line-height: 1.05; opacity: 0.78; font-weight: 600; }
+.archive-iframe { display: block; width: 100%; min-height: 200px; border: none; background: #fff; }
+.standings-scroll { overflow-x: auto; }
+.filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 12px; }
+.filter-bar label.field { min-width: 120px; flex: 0 1 auto; }
+.pager-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0; }
+.pager-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pager-controls input[type="number"] { width: 72px; padding: 6px 8px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+label.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+input[type="text"], input[type="number"], select { width: 100%; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 7px; font-size: 0.88rem; background: #fff; color: var(--text); }
+input:focus, select:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(15,118,110,.14); }
+.checks { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0; }
+.checks label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.engine-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 6px; max-height: 280px; overflow-y: auto; padding: 10px; background: var(--surface-muted); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.engine-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+.engine-item label { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.82rem; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.engine-item input[type="number"] { width: 72px; padding: 4px 6px; font-size: 0.8rem; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.btn { padding: 8px 14px; border: none; border-radius: var(--radius-sm); font-weight: 600; font-size: 0.86rem; cursor: pointer; background: var(--brand); color: #fff; transition: background .15s; }
+.btn:hover { background: var(--brand-hover); }
+.btn.sm { padding: 6px 11px; font-size: 0.82rem; }
+.btn.secondary { background: #475569; }
+.btn.secondary:hover { background: #334155; }
+.btn.danger { background: var(--danger); }
+.btn.danger:hover { background: #b91c1c; }
+.btn:disabled { opacity: 0.48; cursor: not-allowed; }
+pre.log-box { background: #0f172a; color: #cbd5e1; padding: 12px 14px; border-radius: var(--radius-sm); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; line-height: 1.45; max-height: 260px; overflow: auto; margin: 10px 0 0; white-space: pre-wrap; word-break: break-word; }
+.empty { padding: 24px; text-align: center; color: var(--subtle); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-muted); }
+.msg { padding: 8px 12px; border-radius: 7px; font-size: 0.84rem; margin-top: 10px; display: none; }
+.msg.ok { display: block; background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.msg.err { display: block; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.58); display: none; align-items: center; justify-content: center; padding: 18px; z-index: 100; }
+.modal-backdrop.open { display: flex; }
+.modal { background: var(--surface); border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.35); max-width: 960px; width: 100%; max-height: 94vh; overflow-y: auto; padding: 18px 22px; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+.modal-head h3 { margin: 0; font-size: 1.05rem; }
+.close-btn { border: none; background: var(--surface-muted); border-radius: 7px; width: 32px; height: 32px; font-size: 1.2rem; cursor: pointer; color: var(--muted); }
+.replay-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+.replay-controls input[type="range"] { flex: 1; min-width: 160px; max-width: 340px; accent-color: var(--brand); }
+.link-btn { color: var(--brand); font-weight: 600; text-decoration: underline; cursor: pointer; }
+</style>
+</head>
+<body>
+<header class="header">
+  <div class="header-brand">
+    <div class="logo-mark">G</div>
+    <div>
+      <h1>GomocupJudge Dashboard</h1>
+      <div class="header-sub">Live Gomoku / Renju / Caro Tournament Viewer &amp; Launcher</div>
+    </div>
+  </div>
+  <div class="header-badges">
+    <span class="pill" id="pill-rule">Rule: -</span>
+    <span class="pill" id="pill-board">Board: -</span>
+    <span class="pill" id="pill-progress">0 games</span>
+    <span class="pill live" id="pill-mode">Connecting...</span>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="topbar-row">
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="live">Live Games</button>
+      <button class="tab-btn" data-tab="standings">Standings</button>
+      <button class="tab-btn" data-tab="replay">Replay</button>
+      <button class="tab-btn" data-tab="server">Server Setup</button>
+      <button class="tab-btn" data-tab="clients">Clients Setup</button>
+    </nav>
+    <div class="tur-picker" id="tur-picker" style="display:none;">
+      <label for="result-selector">Tournament:</label>
+      <select id="result-selector"></select>
+    </div>
+  </div>
+
+  <!-- LIVE TAB -->
+  <section class="tab-panel active" id="tab-live">
+    <div class="card">
+      <h2>
+        <span id="tur-title">Tournament</span>
+        <span class="muted" id="client-count-label">0 active games</span>
+      </h2>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+      <div class="muted" style="margin-top:8px;" id="clients-summary">Waiting for live matches...</div>
+    </div>
+    <div id="live-grid" class="live-grid"></div>
+  </section>
+
+  <!-- STANDINGS TAB -->
+  <section class="tab-panel" id="tab-standings">
+    <div class="card">
+      <h2>
+        <span>Standings &amp; Crosstable</span>
+        <span class="muted" id="standings-sub"></span>
+      </h2>
+      <div id="crosstable-wrap" class="standings-scroll">
+        <div class="empty">No tournament standings available yet.</div>
+      </div>
+      <div class="muted" style="margin-top:8px;">Cell format: <strong>W:L</strong> (blue = ahead, green = even, yellow = behind); muted <strong>=D</strong> below shows draws.</div>
+    </div>
+  </section>
+
+  <!-- REPLAY TAB (DEDICATED & PAGINATED) -->
+  <section class="tab-panel" id="tab-replay">
+    <div class="card">
+      <h2>
+        <span>Replay Archive</span>
+        <span class="muted" id="replay-summary">0 games</span>
+      </h2>
+      <div class="filter-bar">
+        <label class="field" style="flex:1;min-width:180px;">Player / Filename
+          <input type="text" id="flt-player" placeholder="e.g. YIXIN17 or EMBRYO" />
+        </label>
+        <label class="field">Round
+          <input type="number" id="flt-round" placeholder="All" min="0" />
+        </label>
+        <label class="field">Result
+          <select id="flt-result">
+            <option value="">All</option>
+            <option value="1">1-0 (Black win)</option>
+            <option value="2">0-1 (White win)</option>
+            <option value="0">Draw</option>
+          </select>
+        </label>
+        <label class="field">Per page
+          <select id="flt-size">
+            <option value="25">25</option>
+            <option value="50" selected>50</option>
+            <option value="100">100</option>
+          </select>
+        </label>
+        <button class="btn" id="btn-apply-filter">Filter</button>
+        <button class="btn secondary" id="btn-reset-filter">Reset</button>
+      </div>
+      <div class="msg" id="replay-msg"></div>
+      <div class="pager-bar">
+        <span class="muted" id="pager-info-top">Page 1 of 1</span>
+        <div class="pager-controls">
+          <button class="btn sm secondary" id="pg-first-top">&laquo; First</button>
+          <button class="btn sm secondary" id="pg-prev-top">&lsaquo; Prev</button>
+          <input type="number" id="pg-jump" min="1" value="1" />
+          <button class="btn sm secondary" id="pg-go">Go</button>
+          <button class="btn sm secondary" id="pg-next-top">Next &rsaquo;</button>
+          <button class="btn sm secondary" id="pg-last-top">Last &raquo;</button>
+        </div>
+      </div>
+      <div class="table-wrap" id="replay-table-wrap">
+        <div class="empty">Loading games...</div>
+      </div>
+      <div class="pager-bar">
+        <span class="muted" id="pager-info-bot">Page 1 of 1</span>
+        <div class="pager-controls">
+          <button class="btn sm secondary" id="pg-prev-bot">&lsaquo; Prev</button>
+          <button class="btn sm secondary" id="pg-next-bot">Next &rsaquo;</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SERVER SETUP TAB -->
+  <section class="tab-panel" id="tab-server">
+    <div class="card">
+      <h2>
+        <span>Tournament Server Configuration</span>
+        <select id="cfg-load-select" style="max-width:260px;"><option value="">Load existing config...</option></select>
+      </h2>
+      <div id="studio-disabled-notice" class="empty" style="display:none;margin-bottom:12px;">
+        Server/client launching is disabled in viewer-only mode. Run <code>gomocup ui</code> to configure and launch server &amp; clients visually.
+      </div>
+      <div id="server-form-area">
+        <div class="form-grid">
+          <label class="field">Config Filename (no .txt)<input type="text" id="cfg-filename" value="my_tournament" /></label>
+          <label class="field">Tournament Result Name<input type="text" id="cfg-name" value="my_tournament" /></label>
+          <label class="field">Board Size<select id="cfg-board"><option value="15" selected>15 x 15</option><option value="20">20 x 20</option></select></label>
+          <label class="field">Rule<select id="cfg-rule">
+            <option value="0">0 - Freestyle (5+)</option>
+            <option value="1">1 - Standard (exact 5)</option>
+            <option value="4">4 - Renju (fouls for Black)</option>
+            <option value="9">9 - Caro (exact 5, unblocked)</option>
+          </select></label>
+          <label class="field">Opening File<select id="cfg-opening"></select></label>
+          <label class="field">Server TCP Port<input type="number" id="cfg-port" value="50007" /></label>
+          <label class="field">Time / Turn (ms)<input type="number" id="cfg-time-turn" value="30000" /></label>
+          <label class="field">Time / Match (ms)<input type="number" id="cfg-time-match" value="180000" /></label>
+          <label class="field">Tolerance (ms)<input type="number" id="cfg-tolerance" value="1000" /></label>
+          <label class="field">Memory Limit (MB)<input type="number" id="cfg-memory-mb" value="1024" /></label>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="cfg-tournament" checked /> Round-robin tournament</label>
+          <label><input type="checkbox" id="cfg-rt-pos" checked /> Stream live board positions</label>
+          <label><input type="checkbox" id="cfg-rt-msg" /> Stream engine messages</label>
+        </div>
+        <h3>Select Engines (from <code>server/engine/</code>) &amp; Optional Initial Elo</h3>
+        <div class="engine-list" id="cfg-engine-list"><div class="muted">No engines found in server/engine/.</div></div>
+        <div class="btn-row">
+          <button class="btn secondary" id="btn-save-cfg">Save Config (.txt)</button>
+          <button class="btn" id="btn-start-srv">Save &amp; Start Server</button>
+          <button class="btn danger" id="btn-stop-srv">Stop Server</button>
+        </div>
+        <div class="msg" id="srv-msg"></div>
+        <h3>Server Log</h3>
+        <pre class="log-box" id="srv-log">Server not started.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- CLIENTS SETUP TAB -->
+  <section class="tab-panel" id="tab-clients">
+    <div class="card">
+      <h2>Multi-Client Launcher (with CPU Affinity)</h2>
+      <div class="muted" id="hw-info" style="margin-bottom:12px;">Detecting CPU cores and SIMD instruction sets...</div>
+      <div id="clients-disabled-notice" class="empty" style="display:none;margin-bottom:12px;">
+        Client launching is disabled in viewer-only mode. Run <code>gomocup ui</code> to start clients from the browser.
+      </div>
+      <div id="clients-form-area">
+        <div class="form-grid">
+          <label class="field">Server Host / IP<input type="text" id="cli-host" value="127.0.0.1" /></label>
+          <label class="field">Server Port<input type="number" id="cli-port" value="50007" /></label>
+          <label class="field">Number of Clients<input type="number" id="cli-count" value="2" min="1" /></label>
+          <label class="field">Working Directory (optional)<input type="text" id="cli-dir" placeholder="default: client/clients" /></label>
+          <label class="field">CPU Affinity Mode<select id="cli-aff"><option value="auto" selected>auto (bind cores)</option><option value="none">none (unrestricted)</option></select></label>
+          <label class="field">Explicit Cores (optional)<input type="text" id="cli-cores" placeholder="e.g. 0,2,4,6" /></label>
+          <label class="field">Cores per Client<input type="number" id="cli-cpc" value="1" min="1" /></label>
+          <label class="field">Special Rule (optional)<input type="text" id="cli-rule" placeholder="e.g. swap2" /></label>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="cli-oversub" /> Allow core oversubscription</label>
+          <label><input type="checkbox" id="cli-debug" /> Enable client debug logs</label>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btn-start-cli">Start Clients</button>
+          <button class="btn danger" id="btn-stop-cli">Stop Clients</button>
+        </div>
+        <div class="msg" id="cli-msg"></div>
+        <h3>Clients Log</h3>
+        <pre class="log-box" id="cli-log">Clients not started.</pre>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- REPLAY MODAL -->
+<div class="modal-backdrop" id="replay-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="replay-title">Game</h3>
+      <button class="close-btn" id="replay-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="game-players" id="replay-players"></div>
+    <div class="board-box">
+      <canvas id="replay-canvas" class="gomoku-board" width="600" height="600"></canvas>
+    </div>
+    <div class="replay-controls">
+      <button class="btn sm secondary" id="rep-first">|&lt;</button>
+      <button class="btn sm secondary" id="rep-prev">&lt;</button>
+      <button class="btn sm" id="rep-play">Play</button>
+      <button class="btn sm secondary" id="rep-next">&gt;</button>
+      <button class="btn sm secondary" id="rep-last">&gt;|</button>
+      <input type="range" id="rep-slider" min="0" max="0" value="0" />
+      <span class="muted" id="rep-move-label">0 / 0</span>
+    </div>
+    <div class="muted" style="text-align:center;margin-top:8px;">Shortcuts: &larr; / &rarr; step · Space play/pause · Esc close</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var activeTab = "live";
+  var studioEnabled = false;
+  var selectedResult = "";
+  var stateTimer = null;
+  var stateInFlight = false;
+  var replayPage = 1;
+  var replayTotalPages = 1;
+  var replayGame = null;
+  var replayStep = 0;
+  var replayTimer = null;
+  var lastTableKey = "";
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        if (k === "class") node.className = attrs[k];
+        else if (k === "text") node.textContent = attrs[k];
+        else node.setAttribute(k, attrs[k]);
+      });
+    }
+    if (children) children.forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+
+  function showMsg(id, text, isErr) {
+    var box = document.getElementById(id);
+    box.className = "msg " + (isErr ? "err" : "ok");
+    box.textContent = text;
+  }
+
+  function clearMsg(id) {
+    var box = document.getElementById(id);
+    box.className = "msg";
+    box.textContent = "";
+  }
+
+  // ---- Orthodox yellow wooden Gomoku board renderer ----
+  // Standard coordinates: bottom X = A..O / A..T (left to right), left Y = 1..N (bottom to top)
+  function drawGomokuBoard(canvas, boardSize, moves, maxMoves) {
+    var n = boardSize || 15;
+    var count = (typeof maxMoves === "number") ? Math.min(maxMoves, moves.length) : moves.length;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var logical = parseInt(canvas.getAttribute("width"), 10) || canvas.clientWidth || 400;
+    var size = Math.max(280, Math.min(620, logical));
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    canvas.style.width = size + "px";
+    canvas.style.height = size + "px";
+
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var padLeft = Math.max(28, size * 0.08);
+    var padBottom = Math.max(26, size * 0.075);
+    var padTop = Math.max(14, size * 0.042);
+    var padRight = Math.max(14, size * 0.042);
+    var gridW = size - padLeft - padRight;
+    var gridH = size - padTop - padBottom;
+    var cell = Math.min(gridW, gridH) / (n - 1);
+    var originX = padLeft + (gridW - cell * (n - 1)) / 2;
+    var originY = padTop + (gridH - cell * (n - 1)) / 2;
+
+    var bg = ctx.createLinearGradient(0, 0, size, size);
+    bg.addColorStop(0, "#efd089");
+    bg.addColorStop(0.5, "#e5bc69");
+    bg.addColorStop(1, "#d8a84f");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.strokeStyle = "rgba(139, 90, 25, 0.06)";
+    ctx.lineWidth = 1;
+    for (var gy = 4; gy < size; gy += 9) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(size, gy + ((gy % 18) - 9) * 0.15);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = "#1f1912";
+    for (var i = 0; i < n; i++) {
+      var posX = originX + i * cell;
+      var posY = originY + i * cell;
+      ctx.lineWidth = (i === 0 || i === n - 1) ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.moveTo(posX, originY);
+      ctx.lineTo(posX, originY + (n - 1) * cell);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(originX, posY);
+      ctx.lineTo(originX + (n - 1) * cell, posY);
+      ctx.stroke();
+    }
+
+    var stars = [];
+    if (n === 15) stars = [[3,3],[11,3],[7,7],[3,11],[11,11]];
+    else if (n === 20) stars = [[3,3],[16,3],[3,16],[16,16]];
+    ctx.fillStyle = "#1f1912";
+    stars.forEach(function (pt) {
+      ctx.beginPath();
+      ctx.arc(originX + pt[0] * cell, originY + (n - 1 - pt[1]) * cell, Math.max(2.2, cell * 0.11), 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    var coordFont = Math.max(9, Math.min(13, Math.round(cell * 0.42)));
+    ctx.fillStyle = "#2b2116";
+    ctx.font = "600 " + coordFont + "px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (var col = 0; col < n; col++) {
+      ctx.fillText(String.fromCharCode(65 + col), originX + col * cell, originY + (n - 1) * cell + Math.max(15, cell * 0.72));
+    }
+    ctx.textAlign = "right";
+    for (var row = 0; row < n; row++) {
+      ctx.fillText(String(row + 1), originX - Math.max(8, cell * 0.45), originY + (n - 1 - row) * cell);
+    }
+
+    var stoneR = cell * 0.455;
+    for (var m = 0; m < count; m++) {
+      var mv = moves[m];
+      if (!mv || mv.x < 0 || mv.x >= n || mv.y < 0 || mv.y >= n) continue;
+      var cx = originX + mv.x * cell;
+      var cy = originY + (n - 1 - mv.y) * cell;
+      var isBlack = (m % 2 === 0);
+
+      ctx.beginPath();
+      ctx.arc(cx + 1.2, cy + 1.6, stoneR, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+      ctx.fill();
+
+      var grad = ctx.createRadialGradient(cx - stoneR * 0.3, cy - stoneR * 0.3, stoneR * 0.1, cx, cy, stoneR);
+      if (isBlack) {
+        grad.addColorStop(0, "#4b5563");
+        grad.addColorStop(0.55, "#18181b");
+        grad.addColorStop(1, "#050507");
+      } else {
+        grad.addColorStop(0, "#ffffff");
+        grad.addColorStop(0.7, "#eef2f6");
+        grad.addColorStop(1, "#cbd5e1");
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, stoneR, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = isBlack ? 0.6 : 0.9;
+      ctx.strokeStyle = isBlack ? "#000000" : "#64748b";
+      ctx.stroke();
+
+      if (m === count - 1) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, stoneR * 0.92, 0, Math.PI * 2);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ef4444";
+        ctx.stroke();
+      }
+
+      var num = String(mv.n || (m + 1));
+      var fontSize = num.length >= 3 ? Math.max(7, stoneR * 0.72) : Math.max(8, stoneR * 0.88);
+      ctx.font = "700 " + fontSize.toFixed(1) + "px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = isBlack ? "#f8fafc" : "#0f172a";
+      ctx.fillText(num, cx, cy + 0.5);
+    }
+  }
+
+  function sizeArchiveIframe(iframe) {
+    if (!iframe) return;
+    try {
+      var doc = iframe.contentDocument;
+      if (doc && doc.documentElement) {
+        var tbl = doc.querySelector("table");
+        var w = tbl ? Math.ceil(tbl.scrollWidth + 4) : Math.ceil(doc.documentElement.scrollWidth + 4);
+        var h = tbl ? Math.ceil(tbl.scrollHeight + 4) : Math.ceil(doc.documentElement.scrollHeight + 4);
+        if (w > 50 && h > 50) {
+          iframe.style.width = w + "px";
+          iframe.style.height = h + "px";
+        }
+      }
+    } catch (e) {}
+  }
+
+  // ---- Tabs ----
+  document.querySelectorAll(".tab-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      activeTab = btn.getAttribute("data-tab");
+      document.querySelector(".wrap").classList.toggle("wide", activeTab === "standings");
+      document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.toggle("active", b === btn); });
+      document.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.toggle("active", p.id === "tab-" + activeTab); });
+      if (activeTab === "standings") {
+        setTimeout(function () { sizeArchiveIframe(document.querySelector(".archive-iframe")); }, 20);
+      }
+      if (activeTab === "live" || activeTab === "standings") refreshStateOnce();
+      if (activeTab === "replay") loadReplayPage(replayPage);
+      if (activeTab === "server" || activeTab === "clients") refreshAssets();
+    });
+  });
+
+  // ---- State Polling (non-overlapping!) ----
+  function renderState(data) {
+    var t = data.tournament || {};
+    document.getElementById("tur-title").textContent = t.name || "Tournament";
+    document.getElementById("pill-rule").textContent = "Rule: " + (t.rule_label || t.rule || "-");
+    document.getElementById("pill-board").textContent = "Board: " + (t.board_size || "-") + "x" + (t.board_size || "-");
+    var done = t.done_matches || 0;
+    var total = t.total_matches || 0;
+    document.getElementById("pill-progress").textContent = total ? (done + " / " + total) : (done + " games");
+    var modePill = document.getElementById("pill-mode");
+    modePill.className = "pill live";
+    modePill.textContent = (data.mode || "live").toUpperCase();
+    document.getElementById("progress-fill").style.width = (total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0) + "%";
+
+    var picker = document.getElementById("tur-picker");
+    var sel = document.getElementById("result-selector");
+    if (data.available_results && data.available_results.length > 0 && data.mode !== "embedded") {
+      picker.style.display = "flex";
+      var cur = selectedResult || t.name;
+      if (sel.options.length !== data.available_results.length) {
+        sel.innerHTML = "";
+        data.available_results.forEach(function (r) {
+          var opt = el("option", { value: r, text: r });
+          if (r === cur) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
+      if (!selectedResult && t.name && t.name !== "(none)") selectedResult = t.name;
+    } else {
+      picker.style.display = "none";
+    }
+
+    // Live Games tab
+    var live = data.live_games || [];
+    document.getElementById("client-count-label").textContent = live.length + " active game" + (live.length === 1 ? "" : "s");
+    var csum = (data.clients || []).map(function (c) {
+      return c.addr + (c.active ? " (playing)" : " (idle)");
+    });
+    document.getElementById("clients-summary").textContent = csum.length
+      ? "Clients: " + csum.join(" · ")
+      : (live.length ? "Showing active game boards." : "No active matches right now. Use Replay tab to browse " + done + " finished games.");
+
+    var grid = document.getElementById("live-grid");
+    grid.innerHTML = "";
+    if (!live.length) {
+      grid.appendChild(el("div", { class: "empty", text: "No live games in progress. Start a server & clients, or switch to Standings / Replay to browse archived tournaments." }));
+    } else {
+      live.forEach(function (g) {
+        var card = el("div", { class: "game-card" });
+        card.appendChild(el("div", { class: "game-head" }, [
+          el("span", { class: "muted", text: g.client ? ("Client " + g.client) : (g.id || "Live") }),
+          el("span", { class: "muted", text: "Move " + (g.moves ? g.moves.length : 0) })
+        ]));
+        card.appendChild(el("div", { class: "game-players" }, [
+          el("span", null, [el("span", { class: "stone-dot b" }), document.createTextNode(g.player1 || "Black")]),
+          el("span", null, [el("span", { class: "stone-dot w" }), document.createTextNode(g.player2 || "White")])
+        ]));
+        var cv = el("canvas", { class: "gomoku-board", width: "330", height: "330" });
+        card.appendChild(el("div", { class: "board-box" }, [cv]));
+        grid.appendChild(card);
+        drawGomokuBoard(cv, g.board_size || t.board_size || 15, g.moves || []);
+        card.addEventListener("click", function () {
+          openReplayModal({
+            title: (g.player1 || "Black") + " vs " + (g.player2 || "White") + " (Live)",
+            player1: g.player1 || "Black",
+            player2: g.player2 || "White",
+            board_size: g.board_size || t.board_size || 15,
+            moves: g.moves || []
+          });
+        });
+      });
+    }
+
+    // Standings tab
+    renderStandings(data);
+    if (data.studio_status) updateStudioLogs(data.studio_status);
+  }
+
+  function renderStandings(data) {
+    var wrap = document.getElementById("crosstable-wrap");
+    var sub = document.getElementById("standings-sub");
+    var engines = data.engines || [];
+    var lres = data.lresult || [];
+    var mres = data.mresult || [];
+    var tname = (data.tournament && data.tournament.name) || "";
+    sub.textContent = tname;
+
+    if (engines.length && lres.length && mres.length) {
+      lastTableKey = "live";
+      wrap.innerHTML = "";
+      var ratings = data.ratings || engines.map(function (name, idx) { return { idx: idx, elo: null, name: name }; });
+      var tbl = el("table");
+      var headRow = el("tr", null, [
+        el("th", { text: "#" }),
+        el("th", { class: "left", text: "Engine" }),
+        el("th", { text: "Elo" }),
+        el("th", { text: "Total" })
+      ]);
+      ratings.forEach(function (r, pos) { headRow.appendChild(el("th", { text: String(pos + 1) })); });
+      tbl.appendChild(el("thead", null, [headRow]));
+      var tb = el("tbody");
+      ratings.forEach(function (rowInfo, pos) {
+        var i = rowInfo.idx;
+        var lr = lres[i] || [0, 0, 0];
+        var hasDraws = (lr[2] || 0) > 0;
+        var totCell = el("td");
+        totCell.appendChild(el("span", { class: "score-main", text: lr[0] + ":" + lr[1] }));
+        if (hasDraws) totCell.appendChild(el("span", { class: "score-draw", text: "=" + lr[2] }));
+        var tr = el("tr", null, [
+          el("td", { text: String(pos + 1) }),
+          el("td", { class: "left", text: rowInfo.name }),
+          el("td", { text: rowInfo.elo !== null && rowInfo.elo !== undefined ? String(rowInfo.elo) : "-" }),
+          totCell
+        ]);
+        ratings.forEach(function (colInfo) {
+          var j = colInfo.idx;
+          if (i === j) { tr.appendChild(el("td", { class: "cell-self", text: "-" })); return; }
+          var mr = (mres[i] && mres[i][j]) || [0, 0, 0];
+          var w = mr[0] || 0, l = mr[1] || 0, d = mr[2] || 0;
+          var cls = (w + l + d === 0) ? "cell-unplayed" : (w > l ? "cell-win" : (w < l ? "cell-loss" : "cell-even"));
+          var td = el("td", { class: cls });
+          td.appendChild(el("span", { class: "score-main", text: w + ":" + l }));
+          if (d > 0) td.appendChild(el("span", { class: "score-draw", text: "=" + d }));
+          else if (hasDraws) td.appendChild(el("span", { class: "score-draw", text: "\u00a0" }));
+          tr.appendChild(td);
+        });
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb);
+      wrap.appendChild(tbl);
+      return;
+    }
+
+    if (data.has_table_html && tname) {
+      var key = "archive:" + tname;
+      if (lastTableKey !== key) {
+        lastTableKey = key;
+        wrap.innerHTML = "";
+        var iframe = el("iframe", {
+          class: "archive-iframe",
+          scrolling: "no",
+          sandbox: "allow-same-origin",
+          src: "/api/standings/table?tournament=" + encodeURIComponent(tname)
+        });
+        iframe.addEventListener("load", function () { sizeArchiveIframe(iframe); });
+        wrap.appendChild(iframe);
+      }
+      return;
+    }
+
+    lastTableKey = "empty";
+    wrap.innerHTML = "";
+    wrap.appendChild(el("div", { class: "empty", text: "No standings crosstable available for this tournament." }));
+  }
+
+  function refreshStateOnce() {
+    if (stateInFlight) return;
+    stateInFlight = true;
+    var q = selectedResult ? ("?tournament=" + encodeURIComponent(selectedResult)) : "";
+    fetch("/api/state" + q)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(renderState)
+      .catch(function (err) {
+        var modePill = document.getElementById("pill-mode");
+        modePill.className = "pill err";
+        modePill.textContent = "Offline";
+      })
+      .finally(function () { stateInFlight = false; });
+  }
+
+  function schedulePoll() {
+    if (stateTimer) clearTimeout(stateTimer);
+    stateTimer = setTimeout(function () {
+      if (activeTab === "live" || activeTab === "standings") {
+        refreshStateOnce();
+      } else if ((activeTab === "server" || activeTab === "clients") && studioEnabled) {
+        fetch("/api/studio/assets").then(function (r) { return r.json(); }).then(function (a) {
+          if (a.status) updateStudioLogs(a.status);
+        }).catch(function () {});
+      }
+      schedulePoll();
+    }, activeTab === "live" ? 1500 : 3000);
+  }
+
+  document.getElementById("result-selector").addEventListener("change", function (e) {
+    selectedResult = e.target.value;
+    lastTableKey = "";
+    replayPage = 1;
+    refreshStateOnce();
+    if (activeTab === "replay") loadReplayPage(1);
+  });
+
+  // ---- Paginated Replay Archive ----
+  function loadReplayPage(page) {
+    replayPage = Math.max(1, page || 1);
+    clearMsg("replay-msg");
+    var size = parseInt(document.getElementById("flt-size").value, 10) || 50;
+    var rnd = document.getElementById("flt-round").value.trim();
+    var res = document.getElementById("flt-result").value;
+    var ply = document.getElementById("flt-player").value.trim();
+    var qs = "?page=" + replayPage + "&page_size=" + size;
+    if (selectedResult) qs += "&tournament=" + encodeURIComponent(selectedResult);
+    if (rnd !== "") qs += "&round=" + encodeURIComponent(rnd);
+    if (res !== "") qs += "&result=" + encodeURIComponent(res);
+    if (ply !== "") qs += "&player=" + encodeURIComponent(ply);
+
+    var wrap = document.getElementById("replay-table-wrap");
+    wrap.innerHTML = "";
+    wrap.appendChild(el("div", { class: "empty", text: "Loading games..." }));
+
+    fetch("/api/games" + qs)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        replayPage = d.page || 1;
+        replayTotalPages = d.total_pages || 1;
+        document.getElementById("replay-summary").textContent = d.total + " game" + (d.total === 1 ? "" : "s") + (d.tournament ? (" in " + d.tournament) : "");
+        var info = "Page " + replayPage + " of " + replayTotalPages + " (" + d.total + " games)";
+        document.getElementById("pager-info-top").textContent = info;
+        document.getElementById("pager-info-bot").textContent = info;
+        document.getElementById("pg-jump").value = String(replayPage);
+        document.getElementById("pg-jump").max = String(replayTotalPages);
+        document.getElementById("pg-first-top").disabled = replayPage <= 1;
+        document.getElementById("pg-prev-top").disabled = replayPage <= 1;
+        document.getElementById("pg-prev-bot").disabled = replayPage <= 1;
+        document.getElementById("pg-next-top").disabled = replayPage >= replayTotalPages;
+        document.getElementById("pg-next-bot").disabled = replayPage >= replayTotalPages;
+        document.getElementById("pg-last-top").disabled = replayPage >= replayTotalPages;
+
+        wrap.innerHTML = "";
+        var games = d.games || [];
+        if (!games.length) {
+          wrap.appendChild(el("div", { class: "empty", text: "No games match the current filter." }));
+          return;
+        }
+        var tbl = el("table");
+        tbl.appendChild(el("thead", null, [el("tr", null, [
+          el("th", { class: "left", text: "File" }),
+          el("th", { text: "Round" }),
+          el("th", { class: "left", text: "Black" }),
+          el("th", { class: "left", text: "White" }),
+          el("th", { text: "Moves" }),
+          el("th", { text: "Result" }),
+          el("th", { text: "Action" })
+        ])]));
+        var tb = el("tbody");
+        games.forEach(function (g) {
+          var rText = g.result === 1 ? "1-0 (Black)" : (g.result === 2 ? "0-1 (White)" : (g.result === 0 ? "Draw" : "-"));
+          var row = el("tr", { class: "clickable" }, [
+            el("td", { class: "left", text: g.file }),
+            el("td", { text: String(g.round) }),
+            el("td", { class: "left", text: (g.players && g.players[0]) || ("#" + g.player1_idx) }),
+            el("td", { class: "left", text: (g.players && g.players[1]) || ("#" + g.player2_idx) }),
+            el("td", { text: String(g.move_count || 0) }),
+            el("td", { text: rText }),
+            el("td", null, [el("span", { class: "link-btn", text: "Replay" })])
+          ]);
+          row.addEventListener("click", function () { loadAndOpenReplay(g.file, d.tournament); });
+          tb.appendChild(row);
+        });
+        tbl.appendChild(tb);
+        wrap.appendChild(tbl);
+      })
+      .catch(function (err) {
+        showMsg("replay-msg", "Failed to load games: " + err.message, true);
+      });
+  }
+
+  document.getElementById("btn-apply-filter").addEventListener("click", function () { loadReplayPage(1); });
+  document.getElementById("btn-reset-filter").addEventListener("click", function () {
+    document.getElementById("flt-player").value = "";
+    document.getElementById("flt-round").value = "";
+    document.getElementById("flt-result").value = "";
+    loadReplayPage(1);
+  });
+  document.getElementById("flt-size").addEventListener("change", function () { loadReplayPage(1); });
+  document.getElementById("pg-first-top").addEventListener("click", function () { loadReplayPage(1); });
+  document.getElementById("pg-prev-top").addEventListener("click", function () { loadReplayPage(replayPage - 1); });
+  document.getElementById("pg-prev-bot").addEventListener("click", function () { loadReplayPage(replayPage - 1); });
+  document.getElementById("pg-next-top").addEventListener("click", function () { loadReplayPage(replayPage + 1); });
+  document.getElementById("pg-next-bot").addEventListener("click", function () { loadReplayPage(replayPage + 1); });
+  document.getElementById("pg-last-top").addEventListener("click", function () { loadReplayPage(replayTotalPages); });
+  document.getElementById("pg-go").addEventListener("click", function () {
+    loadReplayPage(parseInt(document.getElementById("pg-jump").value, 10) || 1);
+  });
+
+  // ---- Replay Modal ----
+  function stopReplayTimer() {
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+    document.getElementById("rep-play").textContent = "Play";
+  }
+
+  function updateReplayView() {
+    if (!replayGame) return;
+    var total = replayGame.moves.length;
+    replayStep = Math.max(0, Math.min(total, replayStep));
+    var cv = document.getElementById("replay-canvas");
+    drawGomokuBoard(cv, replayGame.board_size || 15, replayGame.moves, replayStep);
+    document.getElementById("rep-slider").max = String(total);
+    document.getElementById("rep-slider").value = String(replayStep);
+    document.getElementById("rep-move-label").textContent = replayStep + " / " + total;
+  }
+
+  function openReplayModal(game) {
+    stopReplayTimer();
+    replayGame = game;
+    replayStep = game.moves.length;
+    document.getElementById("replay-title").textContent = game.title || game.file || "Game Replay";
+    var pl = document.getElementById("replay-players");
+    pl.innerHTML = "";
+    pl.appendChild(el("span", null, [el("span", { class: "stone-dot b" }), document.createTextNode(game.player1 || "Black")]));
+    pl.appendChild(el("span", null, [el("span", { class: "stone-dot w" }), document.createTextNode(game.player2 || "White")]));
+    document.getElementById("replay-modal").classList.add("open");
+    updateReplayView();
+  }
+
+  function loadAndOpenReplay(file, tournament) {
+    var q = "?kind=finished&file=" + encodeURIComponent(file);
+    var tur = tournament || selectedResult;
+    if (tur) q += "&tournament=" + encodeURIComponent(tur);
+    fetch("/api/game" + q)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (g) {
+        if (g.error) { showMsg("replay-msg", g.error, true); return; }
+        openReplayModal({
+          title: file + (g.result_line ? " (" + g.result_line + ")" : ""),
+          player1: (g.players && g.players[0]) || "Black",
+          player2: (g.players && g.players[1]) || "White",
+          board_size: g.board_size || 15,
+          moves: g.moves || []
+        });
+      })
+      .catch(function (err) {
+        showMsg("replay-msg", "Failed to open replay " + file + ": " + err.message, true);
+      });
+  }
+
+  function closeModal() {
+    stopReplayTimer();
+    document.getElementById("replay-modal").classList.remove("open");
+  }
+
+  document.getElementById("replay-close").addEventListener("click", closeModal);
+  document.getElementById("replay-modal").addEventListener("click", function (e) {
+    if (e.target.id === "replay-modal") closeModal();
+  });
+  document.getElementById("rep-first").addEventListener("click", function () { stopReplayTimer(); replayStep = 0; updateReplayView(); });
+  document.getElementById("rep-prev").addEventListener("click", function () { stopReplayTimer(); replayStep -= 1; updateReplayView(); });
+  document.getElementById("rep-next").addEventListener("click", function () { stopReplayTimer(); replayStep += 1; updateReplayView(); });
+  document.getElementById("rep-last").addEventListener("click", function () { stopReplayTimer(); replayStep = replayGame ? replayGame.moves.length : 0; updateReplayView(); });
+  document.getElementById("rep-slider").addEventListener("input", function (e) { stopReplayTimer(); replayStep = parseInt(e.target.value, 10) || 0; updateReplayView(); });
+  document.getElementById("rep-play").addEventListener("click", togglePlay);
+
+  function togglePlay() {
+    if (!replayGame) return;
+    if (replayTimer) { stopReplayTimer(); return; }
+    if (replayStep >= replayGame.moves.length) replayStep = 0;
+    document.getElementById("rep-play").textContent = "Pause";
+    replayTimer = setInterval(function () {
+      if (!replayGame || replayStep >= replayGame.moves.length) { stopReplayTimer(); return; }
+      replayStep += 1;
+      updateReplayView();
+    }, 450);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (!document.getElementById("replay-modal").classList.contains("open")) return;
+    if (e.key === "Escape") closeModal();
+    else if (e.key === "ArrowLeft") { stopReplayTimer(); replayStep -= 1; updateReplayView(); }
+    else if (e.key === "ArrowRight") { stopReplayTimer(); replayStep += 1; updateReplayView(); }
+    else if (e.key === " ") { e.preventDefault(); togglePlay(); }
+  });
+
+  // ---- Studio (Server & Clients) ----
+  function updateStudioLogs(status) {
+    if (!status) return;
+    if (status.server && status.server.log) {
+      document.getElementById("srv-log").textContent = status.server.log.join("\n") || "Server idle.";
+    }
+    if (status.clients && status.clients.log) {
+      document.getElementById("cli-log").textContent = status.clients.log.join("\n") || "Clients idle.";
+    }
+  }
+
+  function refreshAssets() {
+    fetch("/api/studio/assets").then(function (r) { return r.json(); }).then(function (a) {
+      studioEnabled = !!a.studio_enabled;
+      document.getElementById("studio-disabled-notice").style.display = studioEnabled ? "none" : "block";
+      document.getElementById("server-form-area").style.opacity = studioEnabled ? "1" : "0.55";
+      document.getElementById("clients-disabled-notice").style.display = studioEnabled ? "none" : "block";
+      document.getElementById("clients-form-area").style.opacity = studioEnabled ? "1" : "0.55";
+      ["btn-save-cfg", "btn-start-srv", "btn-stop-srv", "btn-start-cli", "btn-stop-cli"].forEach(function (id) {
+        document.getElementById(id).disabled = !studioEnabled;
+      });
+      document.getElementById("hw-info").textContent =
+        "Detected logical CPU cores: [" + (a.cpu_cores || []).join(", ") + "] · Supported SIMD ISA: " +
+        ((a.cpu_isa && a.cpu_isa.length) ? a.cpu_isa.join(", ") : "generic only");
+
+      var loadSel = document.getElementById("cfg-load-select");
+      var prevLoad = loadSel.value;
+      loadSel.innerHTML = "";
+      loadSel.appendChild(el("option", { value: "", text: "Load existing config..." }));
+      (a.tournaments || []).forEach(function (t) {
+        var opt = el("option", { value: t, text: t });
+        if (t === prevLoad) opt.selected = true;
+        loadSel.appendChild(opt);
+      });
+
+      var opSel = document.getElementById("cfg-opening");
+      var prevOp = opSel.value;
+      opSel.innerHTML = "";
+      (a.openings || []).forEach(function (op) {
+        var opt = el("option", { value: op, text: op });
+        if (op === prevOp) opt.selected = true;
+        opSel.appendChild(opt);
+      });
+
+      var engList = document.getElementById("cfg-engine-list");
+      var selected = {};
+      engList.querySelectorAll(".engine-item").forEach(function (item) {
+        var cb = item.querySelector("input[type=checkbox]");
+        var rt = item.querySelector("input[type=number]");
+        if (cb && cb.checked) selected[cb.value] = rt ? rt.value : "0";
+      });
+      engList.innerHTML = "";
+      if (!(a.engines || []).length) {
+        engList.appendChild(el("div", { class: "muted", text: "No engines found in server/engine/. Place .zip or .exe engine files there." }));
+      } else {
+        a.engines.forEach(function (eng) {
+          var cb = el("input", { type: "checkbox", value: eng });
+          if (selected[eng] !== undefined) cb.checked = true;
+          var rt = el("input", { type: "number", value: selected[eng] || "0", title: "Initial Elo rating (optional)" });
+          engList.appendChild(el("div", { class: "engine-item" }, [
+            el("label", null, [cb, document.createTextNode(eng)]),
+            rt
+          ]));
+        });
+      }
+      if (a.status) updateStudioLogs(a.status);
+    }).catch(function () {});
+  }
+
+  document.getElementById("cfg-load-select").addEventListener("change", function (e) {
+    var name = e.target.value;
+    if (!name) return;
+    fetch("/api/studio/config?name=" + encodeURIComponent(name)).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.config) return;
+      var c = d.config;
+      document.getElementById("cfg-filename").value = d.config_name;
+      if (c.name) document.getElementById("cfg-name").value = c.name;
+      if (c.board) document.getElementById("cfg-board").value = c.board;
+      if (c.rule !== undefined) document.getElementById("cfg-rule").value = c.rule;
+      if (c.opening) document.getElementById("cfg-opening").value = c.opening;
+      if (c.time_turn) document.getElementById("cfg-time-turn").value = c.time_turn;
+      if (c.time_match) document.getElementById("cfg-time-match").value = c.time_match;
+      if (c.tolerance) document.getElementById("cfg-tolerance").value = c.tolerance;
+      if (c.memory) document.getElementById("cfg-memory-mb").value = String(Math.round(parseInt(c.memory, 10) / (1024 * 1024)));
+      document.getElementById("cfg-tournament").checked = c.tournament !== "0";
+      document.getElementById("cfg-rt-pos").checked = c.real_time_pos !== "0";
+      document.getElementById("cfg-rt-msg").checked = c.real_time_message === "1";
+
+      var engs = (c.engines || "").split(/\s+/).filter(Boolean);
+      var rts = (c.engine_ratings || "").split(/\s+/).filter(Boolean);
+      var map = {};
+      engs.forEach(function (nm, idx) { map[nm] = rts[idx] || "0"; });
+      document.querySelectorAll("#cfg-engine-list .engine-item").forEach(function (item) {
+        var cb = item.querySelector("input[type=checkbox]");
+        var rt = item.querySelector("input[type=number]");
+        cb.checked = map[cb.value] !== undefined;
+        if (cb.checked && rt) rt.value = map[cb.value];
+      });
+    });
+  });
+
+  function collectServerConfig() {
+    var engines = [], ratings = [];
+    document.querySelectorAll("#cfg-engine-list .engine-item").forEach(function (item) {
+      var cb = item.querySelector("input[type=checkbox]");
+      var rt = item.querySelector("input[type=number]");
+      if (cb && cb.checked) {
+        engines.push(cb.value);
+        ratings.push(parseInt(rt.value, 10) || 0);
+      }
+    });
+    return {
+      config_name: document.getElementById("cfg-filename").value.trim(),
+      name: document.getElementById("cfg-name").value.trim(),
+      board: parseInt(document.getElementById("cfg-board").value, 10),
+      rule: parseInt(document.getElementById("cfg-rule").value, 10),
+      opening: document.getElementById("cfg-opening").value.trim(),
+      engines: engines,
+      engine_ratings: ratings,
+      tournament: document.getElementById("cfg-tournament").checked ? 1 : 0,
+      time_turn: parseInt(document.getElementById("cfg-time-turn").value, 10),
+      time_match: parseInt(document.getElementById("cfg-time-match").value, 10),
+      tolerance: parseInt(document.getElementById("cfg-tolerance").value, 10),
+      memory: parseInt(document.getElementById("cfg-memory-mb").value, 10) * 1024 * 1024,
+      real_time_pos: document.getElementById("cfg-rt-pos").checked,
+      real_time_message: document.getElementById("cfg-rt-msg").checked
+    };
+  }
+
+  function postJson(url, body) {
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {})
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
+  }
+
+  document.getElementById("btn-save-cfg").addEventListener("click", function () {
+    postJson("/api/studio/config", collectServerConfig()).then(function (res) {
+      if (!res.ok) return showMsg("srv-msg", res.data.error || "Failed to save config.", true);
+      showMsg("srv-msg", "Saved config: " + res.data.path, false);
+      refreshAssets();
+    });
+  });
+
+  document.getElementById("btn-start-srv").addEventListener("click", function () {
+    postJson("/api/studio/config", collectServerConfig()).then(function (res) {
+      if (!res.ok) return showMsg("srv-msg", res.data.error || "Failed to save config.", true);
+      return postJson("/api/studio/server/start", {
+        config_name: res.data.config_name,
+        port: parseInt(document.getElementById("cfg-port").value, 10) || 50007
+      }).then(function (res2) {
+        if (!res2.ok) return showMsg("srv-msg", res2.data.error || "Failed to start server.", true);
+        document.getElementById("cli-port").value = String(res2.data.server.port);
+        showMsg("srv-msg", "Server started (pid=" + res2.data.server.pid + ", port=" + res2.data.server.port + ").", false);
+        refreshAssets();
+      });
+    });
+  });
+
+  document.getElementById("btn-stop-srv").addEventListener("click", function () {
+    postJson("/api/studio/server/stop", {}).then(function () {
+      showMsg("srv-msg", "Server stopped.", false);
+      refreshAssets();
+    });
+  });
+
+  document.getElementById("btn-start-cli").addEventListener("click", function () {
+    postJson("/api/studio/clients/start", {
+      host: document.getElementById("cli-host").value.trim() || "127.0.0.1",
+      port: parseInt(document.getElementById("cli-port").value, 10) || 50007,
+      count: parseInt(document.getElementById("cli-count").value, 10) || 1,
+      base_dir: document.getElementById("cli-dir").value.trim(),
+      affinity_mode: document.getElementById("cli-aff").value,
+      cores: document.getElementById("cli-cores").value.trim(),
+      cores_per_client: parseInt(document.getElementById("cli-cpc").value, 10) || 1,
+      allow_oversubscribe: document.getElementById("cli-oversub").checked,
+      debug: document.getElementById("cli-debug").checked,
+      rule: document.getElementById("cli-rule").value.trim()
+    }).then(function (res) {
+      if (!res.ok) return showMsg("cli-msg", res.data.error || "Failed to start clients.", true);
+      showMsg("cli-msg", "Started " + res.data.clients.length + " client(s).", false);
+      refreshAssets();
+    });
+  });
+
+  document.getElementById("btn-stop-cli").addEventListener("click", function () {
+    postJson("/api/studio/clients/stop", {}).then(function () {
+      showMsg("cli-msg", "Clients stopped.", false);
+      refreshAssets();
+    });
+  });
+
+  refreshStateOnce();
+  refreshAssets();
+  schedulePoll();
+})();
+</script>
+</body>
+</html>

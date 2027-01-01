@@ -54,8 +54,14 @@ gomocup-test-zip --only-rule path/to/MyEngine.zip
 # Test specific formats only and enforce required categories (useful in CI)
 gomocup test-zip --formats Freestyle15,Standard --require Freestyle15 path/to/MyEngine.zip
 
+# Launch visual Web Studio (configure/start server & clients, live boards, standings & replay)
+gomocup ui
+gomocup ui --web-port 8080 --no-open
+
 # Launch tournament server & multi-client pools (with CPU affinity)
+# Server enables its built-in live web viewer on http://127.0.0.1:8080/ by default (--no-web to disable)
 gomocup server example 50007
+gomocup server example 50007 --web-host 0.0.0.0 --web-port 8080
 gomocup clients --host localhost --port 50007 -n 4 --cores 0,2,4,6 --dir ./work
 
 # Connect 4 clients to a remote server, 2 cores each
@@ -184,8 +190,9 @@ Selection priority: `rule/size compatibility` → `OS architecture compatibility
 ├── src/gomocup/            # Installable `gomocup` PyPI package (single source of truth)
 │   ├── cli.py              # Unified `gomocup` CLI dispatcher
 │   ├── protocol/           # Coordinates, PSQ formatting, Renju forbidden-move check
-│   ├── judge/              # Protocol drivers, ai_match referee, engine_selector
-│   └── validator/          # Engine ZIP validator & JSON compatibility report generator
+│   ├── judge/              # Protocol drivers, ai_match referee, engine_selector, sandbox guardrails
+│   ├── validator/          # Engine ZIP validator & JSON compatibility report generator
+│   └── web/                # Zero-dependency live web dashboard & visual launcher studio (`gomocup ui`)
 ├── tests/                  # pytest unit test suite
 ├── client/                 # Distributed match client + backward-compatible shims
 ├── server/                 # Tournament server, BayesElo integration, crosstable generator

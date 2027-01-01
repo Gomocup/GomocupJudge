@@ -1579,9 +1579,28 @@ def ssh_quit():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
-        print("Parameter error!")
-        exit(-1)
+    import argparse
+
+    _argp = argparse.ArgumentParser(description="GomocupJudge tournament server")
+    _argp.add_argument("tournament", help="Tournament config name (without .txt)")
+    _argp.add_argument("port", type=int, help="TCP port to listen on")
+    _argp.add_argument(
+        "--web-host",
+        default="127.0.0.1",
+        help="Built-in web dashboard bind host (default: 127.0.0.1)",
+    )
+    _argp.add_argument(
+        "--web-port",
+        type=int,
+        default=8080,
+        help="Built-in web dashboard port (default: 8080)",
+    )
+    _argp.add_argument(
+        "--no-web",
+        action="store_true",
+        help="Disable built-in web dashboard",
+    )
+    _cli_args = _argp.parse_args()
 
     trecvs = {}
     clients_state = {}
@@ -1597,7 +1616,7 @@ if __name__ == "__main__":
 
     recv_str = {}
     recv_mutex = threading.Lock()
-    tournament_name = sys.argv[1]
+    tournament_name = _cli_args.tournament
     tournament_file = curpath + slash + "tournament" + slash + tournament_name + ".txt"
     tournament = read_tournament(tournament_file)
     tur_name = tournament["name"]
@@ -1695,7 +1714,7 @@ if __name__ == "__main__":
     )
 
     host = "0.0.0.0"
-    port = int(sys.argv[2])
+    port = int(_cli_args.port)
     taccept = threading.Thread(target=accept_client, args=(host, port), daemon=True)
     taccept.start()
     toutput = threading.Thread(target=output_client, daemon=True)
@@ -1704,6 +1723,79 @@ if __name__ == "__main__":
     tend.start()
     tftp = threading.Thread(target=ssh_upload_process, daemon=True)
     tftp.start()
+
+    # Optional built-in live web viewer (enabled by default on 127.0.0.1:8080)
+    web_dashboard = None
+    if not _cli_args.no_web:
+        try:
+            _src_dir = os.path.abspath(os.path.join(curpath, "..", "src"))
+            if os.path.isdir(_src_dir) and _src_dir not in sys.path:
+                sys.path.insert(0, _src_dir)
+            from gomocup.web.app import RULE_LABELS, parse_psq_moves, start_web_dashboard
+
+            def _build_web_snapshot():
+                ts = tournament_state
+                done = sum(1 for m in ts.matches if m.result is not None)
+                total = len(ts.matches)
+                live = []
+                cli_list = []
+                for addr, cs in list(clients_state.items()):
+                    cli_list.append(
+                        {
+                            "addr": addr,
+                            "active": bool(cs.active),
+                            "started": bool(cs.started),
+                        }
+                    )
+                    if cs.active and cs.match is not None:
+                        parsed = parse_psq_moves(
+                            cs.cur_pos or "", default_board_size=int(ts.board_size)
+                        )
+                        if not (cs.match.reverse ^ cs.match.swapped):
+                            p1, p2 = cs.match.player1[1], cs.match.player2[1]
+                        else:
+                            p1, p2 = cs.match.player2[1], cs.match.player1[1]
+                        live.append(
+                            {
+                                "id": f"{cs.match.round}_{cs.match.player1[0]}_{cs.match.player2[0]}",
+                                "client": addr,
+                                "player1": p1,
+                                "player2": p2,
+                                "board_size": int(cs.match.board_size),
+                                "moves": parsed["moves"],
+                                "move_count": len(parsed["moves"]),
+                            }
+                        )
+                ratings_out = [
+                    {"idx": int(r[0]), "elo": r[1], "name": r[2]}
+                    for r in ts.ratings
+                ]
+                return {
+                    "tournament": {
+                        "name": ts.tur_name,
+                        "board_size": int(ts.board_size),
+                        "rule": int(ts.rule),
+                        "rule_label": RULE_LABELS.get(int(ts.rule), str(ts.rule)),
+                        "done_matches": done,
+                        "total_matches": total,
+                    },
+                    "engines": list(ts.engines),
+                    "ratings": ratings_out,
+                    "lresult": [list(x) for x in ts.lresult],
+                    "mresult": [[list(c) for c in row] for row in ts.mresult],
+                    "live_games": live,
+                    "clients": cli_list,
+                }
+
+            web_dashboard = start_web_dashboard(
+                host=_cli_args.web_host,
+                port=_cli_args.web_port,
+                server_dir=curpath,
+                state_provider=_build_web_snapshot,
+            )
+            print_log(f"Web dashboard running at {web_dashboard.url}")
+        except Exception as _we:
+            print_log(f"Web dashboard unavailable: {_we}")
 
     print_log("Server started.")
 

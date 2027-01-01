@@ -4,6 +4,7 @@ import copy
 import os
 import time
 import sys
+from gomocup.judge.sandbox import check_process_violations, hidden_window_popen_kwargs
 from gomocup.protocol.utility import get_dir_size, pos_to_str, psq_to_psq, str_to_pos
 from queue import Queue, Empty
 from threading import Thread
@@ -22,6 +23,7 @@ class new_protocol(object):
         folder="./",
         working_dir="./",
         tolerance=1000,
+        enforce_sandbox=False,
     ):
         self.cmd = cmd
         self.board = copy.deepcopy(board)
@@ -33,6 +35,8 @@ class new_protocol(object):
         self.folder = folder
         self.working_dir = working_dir
         self.tolerance = tolerance
+        self.enforce_sandbox = enforce_sandbox
+        self.violations = []
         self.timeused = 0
         self.endl = "\r\n"
 
@@ -45,6 +49,7 @@ class new_protocol(object):
                 if board[i][j][0] != 0:
                     self.piece[board[i][j][0]] = (i, j)
 
+        popen_kwargs = hidden_window_popen_kwargs()
         popen_cmd = [cmd] if os.path.isfile(cmd) else shlex.split(cmd)
         self.process = subprocess.Popen(
             popen_cmd,
@@ -53,6 +58,7 @@ class new_protocol(object):
             stdout=subprocess.PIPE,
             close_fds="posix" in sys.builtin_module_names,
             cwd=self.working_dir,
+            **popen_kwargs,
         )
 
         def enqueue_output(out, queue):
@@ -181,6 +187,13 @@ class new_protocol(object):
             raise RuntimeError("TLE")
 
         self.update_vms()
+        found_violations = check_process_violations(self.process.pid)
+        if found_violations:
+            for item in found_violations:
+                if item not in self.violations:
+                    self.violations.append(item)
+            if self.enforce_sandbox:
+                raise RuntimeError("Sandbox violation: " + "; ".join(found_violations))
         self.suspend()
 
         if self.vms_memory > self.max_memory and self.max_memory != 0:

@@ -40,7 +40,7 @@ def main(argv=None):
 
     srv_parser = sub.add_parser(
         "server",
-        help="Launch the GomocupJudge tournament server",
+        help="Launch the GomocupJudge tournament server (with built-in live web viewer)",
     )
     srv_parser.add_argument("tournament", help="Tournament config name (without .txt)")
     srv_parser.add_argument("port", type=int, help="TCP port to listen on")
@@ -49,7 +49,52 @@ def main(argv=None):
         help="Path to the server/ directory containing server.py (default: ./server)",
     )
     srv_parser.add_argument(
+        "--web-host",
+        default="127.0.0.1",
+        help="Web dashboard bind host (default: 127.0.0.1; use 0.0.0.0 for LAN)",
+    )
+    srv_parser.add_argument(
+        "--web-port",
+        type=int,
+        default=8080,
+        help="Web dashboard port (default: 8080)",
+    )
+    srv_parser.add_argument(
+        "--no-web",
+        action="store_true",
+        help="Disable the built-in live web dashboard",
+    )
+    srv_parser.add_argument(
         "--dry-run", action="store_true", help="Print launch command without starting"
+    )
+
+    ui_parser = sub.add_parser(
+        "ui",
+        help="Launch the visual web studio to configure/start server & clients and view games",
+    )
+    ui_parser.add_argument(
+        "--server-dir",
+        help="Path to server/ directory (default: ./server)",
+    )
+    ui_parser.add_argument(
+        "--client-script",
+        help="Path to client.py (default: ./client/client.py)",
+    )
+    ui_parser.add_argument(
+        "--web-host",
+        default="127.0.0.1",
+        help="Web UI bind host (default: 127.0.0.1)",
+    )
+    ui_parser.add_argument(
+        "--web-port",
+        type=int,
+        default=8080,
+        help="Web UI port (default: 8080)",
+    )
+    ui_parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="Do not automatically open the browser",
     )
 
     cli_parser = sub.add_parser(
@@ -173,9 +218,43 @@ def main(argv=None):
             port=args.port,
             server_dir=args.server_dir,
             dry_run=args.dry_run,
+            web_host=args.web_host,
+            web_port=args.web_port,
+            no_web=args.no_web,
         )
         if rc:
             sys.exit(rc)
+        return
+
+    if args.command == "ui":
+        import time
+        import webbrowser
+        from gomocup.web.app import StudioProcessManager, start_web_dashboard
+
+        studio = StudioProcessManager(
+            server_dir=args.server_dir,
+            client_script=args.client_script,
+        )
+        srv = start_web_dashboard(
+            host=args.web_host,
+            port=args.web_port,
+            server_dir=studio.server_dir,
+            studio=studio,
+        )
+        print(f"[UI] GomocupJudge Studio running at {srv.url}", flush=True)
+        print("[UI] Press Ctrl+C to stop web UI and any launched processes.", flush=True)
+        if not args.no_open:
+            try:
+                webbrowser.open(srv.url)
+            except Exception:
+                pass
+        try:
+            while True:
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            print("\n[UI] Shutting down...", flush=True)
+        finally:
+            srv.stop()
         return
 
     if args.command == "clients":
