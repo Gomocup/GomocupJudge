@@ -395,15 +395,16 @@ pre.log-box { background: #0f172a; color: #cbd5e1; padding: 12px 14px; border-ra
     var ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    var padLeft = Math.max(28, size * 0.08);
-    var padBottom = Math.max(26, size * 0.075);
-    var padTop = Math.max(14, size * 0.042);
-    var padRight = Math.max(14, size * 0.042);
+    var padLeft = Math.max(32, size * 0.095);
+    var padBottom = Math.max(30, size * 0.09);
+    var padTop = Math.max(14, size * 0.045);
+    var padRight = Math.max(14, size * 0.045);
     var gridW = size - padLeft - padRight;
     var gridH = size - padTop - padBottom;
     var cell = Math.min(gridW, gridH) / (n - 1);
     var originX = padLeft + (gridW - cell * (n - 1)) / 2;
     var originY = padTop + (gridH - cell * (n - 1)) / 2;
+    var stoneR = cell * 0.455;
 
     var bg = ctx.createLinearGradient(0, 0, size, size);
     bg.addColorStop(0, "#efd089");
@@ -446,20 +447,22 @@ pre.log-box { background: #0f172a; color: #cbd5e1; padding: 12px 14px; border-ra
       ctx.fill();
     });
 
-    var coordFont = Math.max(9, Math.min(13, Math.round(cell * 0.42)));
+    var coordFont = Math.max(8, Math.min(13, Math.round(cell * 0.42)));
     ctx.fillStyle = "#2b2116";
-    ctx.font = "600 " + coordFont + "px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
+    ctx.font = "600 " + coordFont + "px ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace";
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    ctx.textBaseline = "top";
+    var bottomY = originY + (n - 1) * cell + stoneR + Math.max(4, cell * 0.22);
     for (var col = 0; col < n; col++) {
-      ctx.fillText(String.fromCharCode(65 + col), originX + col * cell, originY + (n - 1) * cell + Math.max(15, cell * 0.72));
+      ctx.fillText(String.fromCharCode(65 + col), originX + col * cell, bottomY);
     }
     ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    var leftX = originX - stoneR - Math.max(4, cell * 0.22);
     for (var row = 0; row < n; row++) {
-      ctx.fillText(String(row + 1), originX - Math.max(8, cell * 0.45), originY + (n - 1 - row) * cell);
+      ctx.fillText(String(row + 1), leftX, originY + (n - 1 - row) * cell);
     }
 
-    var stoneR = cell * 0.455;
     for (var m = 0; m < count; m++) {
       var mv = moves[m];
       if (!mv || mv.x < 0 || mv.x >= n || mv.y < 0 || mv.y >= n) continue;
