@@ -746,45 +746,100 @@ class Tournament:
     def assign_match(self, client):
         inv_ratings = {}
         for engine_id, rating, engine_name, rating_m in self.ratings:
-            if rating != None:
-                inv_ratings[engine_id] = (rating, rating_m)
-            else:
-                inv_ratings[engine_id] = (0, random.randint(0, 100))
-        minelo = None
-        minind = -1
+            inv_ratings[engine_id] = rating
+
+        # Gather live concurrency and progress stats so parallel boards stay
+        # diverse, all pairs progress round-by-round, return games follow
+        # closely, and each round builds toward its closest/top matchups.
+        active_pair = {}
+        active_engine = {}
+        pair_round_done = {}
+        pair_round_active = {}
+        eng_round_started = {}
+        for match in self.matches:
+            p1 = match.player1[0]
+            p2 = match.player2[0]
+            pair = (p1, p2) if p1 < p2 else (p2, p1)
+            pair_round = (pair, match.round)
+            if match.started:
+                key1 = (p1, match.round)
+                key2 = (p2, match.round)
+                eng_round_started[key1] = eng_round_started.get(key1, 0) + 1
+                eng_round_started[key2] = eng_round_started.get(key2, 0) + 1
+                if match.result is None:
+                    active_pair[pair] = active_pair.get(pair, 0) + 1
+                    active_engine[p1] = active_engine.get(p1, 0) + 1
+                    active_engine[p2] = active_engine.get(p2, 0) + 1
+                    pair_round_active[pair_round] = (
+                        pair_round_active.get(pair_round, 0) + 1
+                    )
+                else:
+                    pair_round_done[pair_round] = pair_round_done.get(pair_round, 0) + 1
+
+        best_key = None
+        best_ind = -1
         has_match_left = False
         for i in range(self.nmatches):
-            if self.matches[i].started == False:
+            match = self.matches[i]
+            if not match.started:
                 has_match_left = True
-                player1 = self.matches[i].player1[0]
-                player2 = self.matches[i].player2[0]
+                player1 = match.player1[0]
+                player2 = match.player2[0]
                 is_black = False
                 for blacklist_engine in client.blacklist:
                     if (
-                        blacklist_engine.lower() in self.matches[i].player1[1].lower()
-                        or blacklist_engine.lower()
-                        in self.matches[i].player2[1].lower()
+                        blacklist_engine.lower() in match.player1[1].lower()
+                        or blacklist_engine.lower() in match.player2[1].lower()
                     ):
                         is_black = True
                         break
                 if is_black:
                     continue
-                curelo = (
-                    inv_ratings[player1][0]
-                    - inv_ratings[player1][1]
-                    + inv_ratings[player2][0]
-                    - inv_ratings[player2][1]
+
+                pair = (player1, player2) if player1 < player2 else (player2, player1)
+                pair_round = (pair, match.round)
+                is_return_game = (
+                    pair_round_done.get(pair_round, 0) == 1
+                    and pair_round_active.get(pair_round, 0) == 0
                 )
-                if minelo == None or curelo < minelo:
-                    minelo = curelo
-                    minind = i
-        if minind < 0:
+                wave = eng_round_started.get(
+                    (player1, match.round), 0
+                ) + eng_round_started.get((player2, match.round), 0)
+
+                elo1 = inv_ratings.get(player1)
+                elo2 = inv_ratings.get(player2)
+                if elo1 is None or elo2 is None:
+                    rated_flag = 0
+                    neg_elo_diff = 0
+                    elo_sum = 0
+                else:
+                    rated_flag = 1
+                    neg_elo_diff = -abs(elo1 - elo2)
+                    elo_sum = elo1 + elo2
+
+                pair_shuffle = (pair[0] * 37 + pair[1] * 73 + match.round * 131) % 997
+                cur_key = (
+                    active_pair.get(pair, 0),
+                    active_engine.get(player1, 0) + active_engine.get(player2, 0),
+                    0 if is_return_game else 1,
+                    match.round,
+                    wave,
+                    rated_flag,
+                    neg_elo_diff,
+                    elo_sum,
+                    pair_shuffle,
+                    match.matchid,
+                )
+                if best_key is None or cur_key < best_key:
+                    best_key = cur_key
+                    best_ind = i
+        if best_ind < 0:
             if has_match_left:
                 return 1
             else:
                 return 0
         else:
-            self.matches[minind].assign(client)
+            self.matches[best_ind].assign(client)
             return 2
 
     def save_state(self):
