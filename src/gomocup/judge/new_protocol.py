@@ -17,13 +17,14 @@ class new_protocol(object):
         board,
         timeout_turn=30 * 1000,
         timeout_match=180 * 1000,
-        max_memory=350 * 1024 * 1024,
+        max_memory=1024 * 1024 * 1024,
         game_type=1,
         rule=0,
         folder="./",
         working_dir="./",
         tolerance=1000,
         enforce_sandbox=False,
+        max_folder_bytes=70 * 1024 * 1024,
     ):
         self.cmd = cmd
         self.board = copy.deepcopy(board)
@@ -36,6 +37,7 @@ class new_protocol(object):
         self.working_dir = working_dir
         self.tolerance = tolerance
         self.enforce_sandbox = enforce_sandbox
+        self.max_folder_bytes = max_folder_bytes
         self.violations = []
         self.timeused = 0
         self.endl = "\r\n"
@@ -95,10 +97,13 @@ class new_protocol(object):
                     self.piece[board[i][j][0]] = (i, j)
 
     def write_to_process(self, msg):
-        # print('===>', msg)
-        # sys.stdout.flush()
-        self.process.stdin.write(msg.encode())
-        self.process.stdin.flush()
+        if self.process.poll() is not None:
+            raise RuntimeError(f"Engine exited unexpectedly (code {self.process.returncode})")
+        try:
+            self.process.stdin.write(msg.encode())
+            self.process.stdin.flush()
+        except (BrokenPipeError, OSError) as exc:
+            raise RuntimeError(f"Engine pipe closed: {exc}")
 
     def suspend(self):
         try:
@@ -135,7 +140,7 @@ class new_protocol(object):
             self.tolerance
             + min((self.timeout_match - self.timeused), self.timeout_turn)
         ) / 1000.0
-        start = time.time()
+        start = time.monotonic()
         exit_detected_at = None
         while True:
             try:
@@ -143,12 +148,12 @@ class new_protocol(object):
             except Empty:
                 if self.process.poll() is not None:
                     if exit_detected_at is None:
-                        exit_detected_at = time.time()
-                    elif time.time() - exit_detected_at >= 0.2:
+                        exit_detected_at = time.monotonic()
+                    elif time.monotonic() - exit_detected_at >= 0.2:
                         raise RuntimeError(
                             f"Engine exited unexpectedly (code {self.process.returncode})"
                         )
-                if time.time() - start > timeout_sec:
+                if time.monotonic() - start > timeout_sec:
                     break
                 time.sleep(0.01)
             else:
@@ -181,7 +186,7 @@ class new_protocol(object):
                         break
                     except:
                         pass
-        end = time.time()
+        end = time.monotonic()
         self.timeused += int(max(0, end - start - 0.01) * 1000)
         if end - start >= timeout_sec:
             raise RuntimeError("TLE")
@@ -198,7 +203,7 @@ class new_protocol(object):
 
         if self.vms_memory > self.max_memory and self.max_memory != 0:
             raise RuntimeError("MLE")
-        if get_dir_size(self.folder) > 70 * 1024 * 1024:
+        if self.max_folder_bytes and get_dir_size(self.folder) > self.max_folder_bytes:
             raise RuntimeError("FLE")
 
         if special_rule == "":

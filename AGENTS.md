@@ -6,9 +6,12 @@ Concise guide for AI coding agents working in this repository (`GomocupJudge` / 
 
 - **`src/gomocup/`** is the **single source of truth** for the publishable `gomocup` pure-Python PyPI package:
   - `gomocup.protocol`: coordinate conversion (`str_to_pos`, `pos_to_str`), PSQ formatting (`psq_to_psq`), directory size (`get_dir_size`), Renju forbidden-move detection (`check_forbid`).
-  - `gomocup.judge`: pipe protocol (`new_protocol`), file protocol (`old_protocol`), match runner (`ai_match`), CPU ISA-aware executable selector & suffix parser (`engine_selector`), cross-platform server/multi-client launcher with CPU affinity (`launcher`).
+  - `gomocup.judge`: pipe protocol (`new_protocol`), file protocol (`old_protocol`), match runner (`ai_match`), CPU ISA-aware executable selector & suffix parser (`engine_selector`), process guardrails (`sandbox`), HTTPS Gzip batch live-sync with persistent SQLite outbox (`live_sync`), and cross-platform server/multi-client launcher with CPU affinity (`launcher`).
+  - `gomocup.bridge`: Renju Caffe Unlimited Swap2 HTTP engine bridge (`renjucaffe`, modernized successor to legacy `wrapper21/`).
   - `gomocup.validator`: safe ZIP extraction, rule-position checks, self-play checks, SHA-256/MD5-bound JSON report generation (`gomocup.validator.cli`).
-  - `gomocup.cli`: unified `gomocup` CLI (`version`, `cpu-isa`, `check-suffix`, `test-zip`, `server`, `clients`).
+  - `gomocup.web`: zero-dependency live web dashboard & visual studio (`gomocup ui`).
+  - `gomocup.cli`: unified `gomocup` CLI (`version`, `cpu-isa`, `check-suffix`, `test-zip`, `renjucaffe`, `ui`, `server`, `clients`).
+- **Live v2 API Key reminder:** Tokens (`gcl_...`) are managed in `Gomocup Live` Django Admin (`/admin/` → *Ingest Tokens*, SHA-256 hashed) and supplied to `GomocupJudge` via `GOMOCUP_LIVE_TOKEN` / `--live-token` or `server/remote/<name>.txt` (`live_url`, `live_token`, `season_year`). Legacy SFTP remains opt-in fallback only when `live_url` is unset.
 - **`client/`**: distributed tournament client (`client.py`). The sibling files `utility.py`, `check_forbid.py`, `engine_selector.py`, `new_protocol.py`, `old_protocol.py`, and `ai_match.py` are **thin backward-compatible re-export shims** pointing to `src/gomocup/`. **Do not re-duplicate logic in those shims—edit `src/gomocup/` instead.**
 - **`tools/test_zip_rules.py`**: thin CLI launcher delegating to `gomocup.validator.cli:main`.
 - **`server/server.py`**: standalone tournament coordinator (not yet packaged inside `src/gomocup/`). Key features:

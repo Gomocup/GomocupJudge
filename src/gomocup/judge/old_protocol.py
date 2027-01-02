@@ -15,13 +15,14 @@ class old_protocol(object):
         board,
         timeout_turn=30 * 1000,
         timeout_match=180 * 1000,
-        max_memory=350 * 1024 * 1024,
+        max_memory=1024 * 1024 * 1024,
         game_type=1,
         rule=0,
         folder="./",
         working_dir="./",
         tolerance=1000,
         enforce_sandbox=False,
+        max_folder_bytes=70 * 1024 * 1024,
     ):
         self.cmd = cmd
         self.board = copy.deepcopy(board)
@@ -34,6 +35,7 @@ class old_protocol(object):
         self.working_dir = working_dir
         self.tolerance = tolerance
         self.enforce_sandbox = enforce_sandbox
+        self.max_folder_bytes = max_folder_bytes
         self.violations = []
         self.timeused = 0
 
@@ -51,7 +53,7 @@ class old_protocol(object):
             self.tolerance
             + min((self.timeout_match - self.timeused), self.timeout_turn)
         ) / 1000.0
-        start = time.time()
+        start = time.monotonic()
         popen_kwargs = hidden_window_popen_kwargs()
         popen_cmd = [self.cmd] if os.path.isfile(self.cmd) else shlex.split(self.cmd)
         proc = subprocess.Popen(
@@ -105,13 +107,13 @@ class old_protocol(object):
             proc.communicate()
         finally:
             timer.cancel()
-        end = time.time()
+        end = time.monotonic()
         self.timeused += int(max(0, end - start - 0.01) * 1000)
         if end - start >= timeout_sec:
             raise RuntimeError("TLE")
-        if self.vms_memory > self.max_memory:
+        if self.vms_memory > self.max_memory and self.max_memory != 0:
             raise RuntimeError("MLE")
-        if get_dir_size(self.folder) > 70 * 1024 * 1024:
+        if self.max_folder_bytes and get_dir_size(self.folder) > self.max_folder_bytes:
             raise RuntimeError("FLE")
 
     def write_plocha(self):

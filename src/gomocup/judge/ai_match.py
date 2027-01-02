@@ -19,8 +19,8 @@ class ai_match(object):
         timeout_turn_2=30 * 1000,
         timeout_match_1=180 * 1000,
         timeout_match_2=180 * 1000,
-        max_memory_1=350 * 1024 * 1024,
-        max_memory_2=350 * 1024 * 1024,
+        max_memory_1=1024 * 1024 * 1024,
+        max_memory_2=1024 * 1024 * 1024,
         game_type=1,
         rule=0,
         folder_1="./",
@@ -28,8 +28,10 @@ class ai_match(object):
         working_dir_1="./",
         working_dir_2="./",
         tolerance=1000,
-        settings={},
+        settings=None,
         special_rule="",
+        enforce_sandbox=False,
+        max_folder_bytes=70 * 1024 * 1024,
     ):
         self.board_size = board_size
         self.opening = opening
@@ -50,8 +52,10 @@ class ai_match(object):
         self.working_dir_1 = working_dir_1
         self.working_dir_2 = working_dir_2
         self.tolerance = tolerance
-        self.settings = settings
+        self.settings = settings if settings is not None else {}
         self.special_rule = special_rule
+        self.enforce_sandbox = enforce_sandbox
+        self.max_folder_bytes = max_folder_bytes
         self.engine_1 = None
         self.engine_2 = None
 
@@ -252,7 +256,7 @@ class ai_match(object):
                     self.tolerance,
                 )
                 _msg, x, y = self.engine_2.swap2board()
-                t = self.engine_1.timeused
+                t = self.engine_2.timeused
                 print(x, y, t)
                 if len(y) == 0:  # swap
                     msg += "(3-swap) " + _msg + str(int(t)) + "ms\n"
@@ -305,13 +309,14 @@ class ai_match(object):
                     status = -1
                 assert status == 0
 
-            except Exception("TLE"):
-                status = -4
-            except Exception("MLE"):
-                status = -3
-            except Exception("FLE"):
-                status = -3
-            except:
+            except RuntimeError as e:
+                if str(e) == "TLE":
+                    status = -4
+                elif str(e) in ("MLE", "FLE"):
+                    status = -3
+                else:
+                    status = -3
+            except Exception:
                 status = -3
 
             if status != 0:
@@ -443,7 +448,7 @@ class ai_match(object):
         board,
         timeout_turn=30 * 1000,
         timeout_match=180 * 1000,
-        max_memory=350 * 1024 * 1024,
+        max_memory=1024 * 1024 * 1024,
         game_type=1,
         rule=0,
         folder="./",
@@ -462,6 +467,8 @@ class ai_match(object):
                 folder,
                 working_dir,
                 tolerance,
+                enforce_sandbox=self.enforce_sandbox,
+                max_folder_bytes=self.max_folder_bytes,
             )
         else:
             return new_protocol(
@@ -475,6 +482,8 @@ class ai_match(object):
                 folder,
                 working_dir,
                 tolerance,
+                enforce_sandbox=self.enforce_sandbox,
+                max_folder_bytes=self.max_folder_bytes,
             )
 
     def print_board(self):

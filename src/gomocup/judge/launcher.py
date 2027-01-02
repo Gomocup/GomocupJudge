@@ -165,6 +165,9 @@ def run_server(
     web_host="127.0.0.1",
     web_port=8080,
     no_web=False,
+    live_url=None,
+    live_token=None,
+    season_year=None,
 ):
     """Launch the GomocupJudge tournament server."""
     sdir = os.path.abspath(server_dir) if server_dir else _default_repo_path("server")
@@ -180,12 +183,21 @@ def run_server(
         cmd.append("--no-web")
     else:
         cmd.extend(["--web-host", str(web_host), "--web-port", str(int(web_port))])
+    if live_url:
+        cmd.extend(["--live-url", str(live_url)])
+    if season_year is not None:
+        cmd.extend(["--season-year", str(int(season_year))])
+
+    env = os.environ.copy()
+    if live_token:
+        env["GOMOCUP_LIVE_TOKEN"] = str(live_token)
+
     print(f"[SERVER] cwd={sdir}", flush=True)
     print(f"[SERVER] cmd={' '.join(cmd)}", flush=True)
     if dry_run:
         return 0
 
-    proc = subprocess.Popen(cmd, cwd=sdir)
+    proc = subprocess.Popen(cmd, cwd=sdir, env=env)
     try:
         return proc.wait()
     except KeyboardInterrupt:

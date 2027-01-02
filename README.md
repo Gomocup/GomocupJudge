@@ -61,11 +61,14 @@ gomocup ui --web-port 8080 --no-open
 # Launch tournament server & multi-client pools (with CPU affinity)
 # Server enables its built-in live web viewer on http://127.0.0.1:8080/ by default (--no-web to disable)
 gomocup server example 50007
-gomocup server example 50007 --web-host 0.0.0.0 --web-port 8080
+gomocup server example 50007 --web-host 0.0.0.0 --web-port 8080 --live-url https://live.gomocup.org --season-year 2027
 gomocup clients --host localhost --port 50007 -n 4 --cores 0,2,4,6 --dir ./work
 
 # Connect 4 clients to a remote server, 2 cores each
 gomocup clients --host 192.168.1.10 --port 50007 -n 4 --cores-per-client 2 --dir ./work
+
+# Connect a pipe-protocol AI to Renju Caffe (Gomocup Unlimited Swap2 tournament)
+gomocup renjucaffe --host https://games.renjucaffe.com/ --name MyEngine_bot --key <BOT_KEY> --ai path/to/pbrain-MyEngine.exe
 ```
 
 > Backward-compatible repo launchers remain available: `python tools/test_zip_rules.py ...`.
@@ -184,13 +187,58 @@ Selection priority: `rule/size compatibility` → `OS architecture compatibility
 
 ---
 
+## Syncing Live Games & Replays to Gomocup Live v2 (API Key Setup)
+
+`GomocupJudge` syncs active boards, finished replays, and standings to **Gomocup Live v2** over **HTTPS JSON (+ Gzip batching)** with a local persistent SQLite outbox (`result/<division>/live_sync.sqlite3`) so no replays are ever lost across network outages or restarts.
+
+> **Important (Remember before each tournament!):** `GomocupJudge` has no central database of API keys — tokens are **created and managed inside Gomocup Live's Django Admin** (`https://live.gomocup.org/admin/` → **Gomocup Live → Ingest Tokens**). A token's plaintext secret (`gcl_...`) is displayed **only once** upon creation (only its SHA-256 hash is stored on the server).
+
+### Step 1: Issue a Token on Gomocup Live
+1. Log in to `https://live.gomocup.org/admin/`.
+2. Open **Ingest Tokens → Add Ingest Token**, give it a label (e.g., `2027-Cluster`), optionally restrict it to a season, divisions, or IP allowlist, and save.
+3. Copy the one-time `gcl_...` secret shown in the banner.
+
+### Step 2: Configure `GomocupJudge`
+Choose either option (both support multiple parallel divisions uploading concurrently — divisions are created automatically on Live without creating remote folders manually):
+
+- **Option A — Environment variable + CLI flags (recommended, avoids storing secrets in config files):**
+  ```bash
+  # PowerShell
+  $env:GOMOCUP_LIVE_TOKEN = "gcl_..."
+  gomocup server Freestyle15_1 50007 --live-url https://live.gomocup.org --season-year 2027
+  ```
+- **Option B — `server/remote/<name>.txt`** (referenced by `remote = <name>` in your tournament `.txt`; see `server/remote/example_live.txt`):
+  ```ini
+  live_url = https://live.gomocup.org
+  live_token = gcl_...
+  season_year = 2027
+  ```
+
+*(Legacy SFTP upload via `paramiko` remains available as a non-default fallback when `host`/`username`/`password` are configured in `remote/*.txt` without `live_url`.)*
+
+---
+
+## Unlimited Tournament Bridge: `gomocup renjucaffe`
+
+Participants in the hardware-unlimited **Swap2** tournament on [Renju Caffe](https://games.renjucaffe.com/) can connect any Gomocup pipe-protocol engine (`pbrain-*`) directly with the built-in zero-dependency bridge (modernized replacement for the legacy `wrapper21/client.py` script):
+
+```bash
+pip install -U gomocup
+gomocup renjucaffe --host https://games.renjucaffe.com/ --name MyEngine_bot --key <BOT_KEY> --ai path/to/pbrain-MyEngine.exe
+```
+
+You can also pass the key via environment variable `RENJUCAFFE_BOT_KEY` instead of `--key`. Optional flags include `--board-size` (default `15`), `--rule` (default `1`), `--timeout-turn`, `--timeout-match`, `--max-memory`, `--cwd`, and `--poll-interval`.
+
+---
+
 ## Repository Structure
 
 ```text
 ├── src/gomocup/            # Installable `gomocup` PyPI package (single source of truth)
 │   ├── cli.py              # Unified `gomocup` CLI dispatcher
 │   ├── protocol/           # Coordinates, PSQ formatting, Renju forbidden-move check
-│   ├── judge/              # Protocol drivers, ai_match referee, engine_selector, sandbox guardrails
+│   ├── judge/              # Protocol drivers, ai_match referee, engine_selector, sandbox, live_sync
+│   ├── bridge/             # External platform bridges (`gomocup renjucaffe` for Unlimited Swap2)
 │   ├── validator/          # Engine ZIP validator & JSON compatibility report generator
 │   └── web/                # Zero-dependency live web dashboard & visual launcher studio (`gomocup ui`)
 ├── tests/                  # pytest unit test suite

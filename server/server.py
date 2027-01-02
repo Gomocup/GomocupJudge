@@ -1,17 +1,59 @@
-import time
-import socket
-import sys
-import string
-import threading
-import platform
-import re
-import os
-import hashlib
+import ast
 import base64
-from queue import Queue, Empty
-import subprocess
-import random
+import hashlib
 import html
+import logging
+from logging.handlers import RotatingFileHandler
+import os
+import platform
+from queue import Empty, Queue
+import random
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+# Thread-safe locks and global sync handle (initialized cleanly in __main__ / tests)
+state_lock = threading.RLock()
+live_sync = None
+_net_logger = None
+_main_logger = None
+_last_elo_compute_ts = 0.0
+ELO_THROTTLE_SEC = 5.0
+
+
+def _atomic_write_text(path, content, encoding="utf-8"):
+    tmp_path = path + ".tmp"
+    with open(tmp_path, "w", encoding=encoding) as f:
+        f.write(content)
+    os.replace(tmp_path, path)
+
+
+def _summarize_net_msg(msg):
+    """Redact large base64 payloads BEFORE formatting so netlog.txt never bloats to GBs."""
+    if not isinstance(msg, str):
+        return repr(msg)[:300]
+    low = msg.lower()
+    if low.startswith("engine send "):
+        parts = msg.split(" ", 3)
+        b64_len = len(parts[3]) if len(parts) >= 4 else len(msg)
+        return f"engine send <redacted {b64_len} base64 chars>"
+    if low.startswith("match finished "):
+        parts = msg.split(" ")
+        psq_len = len(parts[2]) if len(parts) > 2 else 0
+        msg_len = len(parts[3]) if len(parts) > 3 else 0
+        res = parts[4] if len(parts) > 4 else "?"
+        endby = parts[5] if len(parts) > 5 else "?"
+        return f"match finished <psq:{psq_len}b64> <msg:{msg_len}b64> result={res} endby={endby}"
+    if low.startswith("pos ") and len(msg) > 120:
+        return f"pos <{len(msg) - 4}b64>"
+    if low.startswith("message ") and len(msg) > 120:
+        return f"message <{len(msg) - 8}b64>"
+    if len(msg) > 400:
+        return f"{msg[:200]}... <truncated {len(msg)} chars>"
+    return msg
 
 
 def get_md5(curpath, engine):
@@ -132,7 +174,7 @@ class Match:
             self.time2,
             self.move1,
             self.move2,
-        ) = list(map(eval, cur_str.split("\t")))
+        ) = list(map(ast.literal_eval, cur_str.split("\t")))
         if self.result != None:
             self.started = True
         else:
@@ -554,11 +596,15 @@ class Tournament:
             )
         return "<TD " + attr_str + ">" + content + "</TD>"
 
-    def print_table(self):
+    def print_table(self, force_elo=True):
+        global _last_elo_compute_ts
         result_path = self.curpath + slash + "result" + slash + tur_name
-        self.compute_elo()
-        fout = open(result_path + slash + "_table.html", "w", encoding="utf-8")
-        fout.write(
+        now_mono = time.monotonic()
+        if force_elo or (now_mono - _last_elo_compute_ts) >= ELO_THROTTLE_SEC:
+            self.compute_elo()
+            _last_elo_compute_ts = now_mono
+        buf = []
+        buf.append(
             "<HTML>\n<HEAD>\n"
             '<META charset="utf-8">\n'
             "<TITLE>Piskvork tournament result</TITLE>\n"
@@ -572,34 +618,29 @@ class Tournament:
             "</STYLE>\n"
             "</HEAD>\n"
         )
-        fout.write("<BODY>\n")
-        fout.write('<TABLE border=1 class="result">\n')
-        # fout.write("<LINK href=\"http://gomocup.org/wp-content/tournaments/tables/piskvork.css\" type=text/css rel=stylesheet/>\n")
-        fout.write("<TBODY align=center>\n")
-        fout.write("<TR><TH>#</TH><TH>Name</TH><TH>Elo</TH><TH>Total</TH>")
+        buf.append("<BODY>\n")
+        buf.append('<TABLE border=1 class="result">\n')
+        buf.append("<TBODY align=center>\n")
+        buf.append("<TR><TH>#</TH><TH>Name</TH><TH>Elo</TH><TH>Total</TH>")
         cur_rank = 0
         for engine_id, rating, engine_name, rating_m in self.ratings:
             cur_rank += 1
             cur_name = engine_name
             short_name = self.short_engines[cur_name]
-            # short_name = cur_name[:min(3, len(cur_name))]
-            fout.write(
+            buf.append(
                 "<TH><NUM>"
                 + str(cur_rank)
                 + "</NUM><BR/><NAME>"
                 + html.escape(short_name)
                 + "</NAME></TH>"
             )
-        fout.write("</TR>\n")
+        buf.append("</TR>\n")
         cur_rank = 0
         for engine_id, rating, engine_name, rating_m in self.ratings:
             cur_rank += 1
             cur_name = engine_name
             cur_lresult = self.lresult[engine_id]
-            if rating == None:
-                rating_str = "-"
-            else:
-                rating_str = str(rating)
+            rating_str = "-" if rating is None else str(rating)
             total_games = cur_lresult[0] + cur_lresult[1] + cur_lresult[2]
             total_title = (
                 cur_name
@@ -614,7 +655,7 @@ class Tournament:
                 + " games)"
             )
             row_has_draws = cur_lresult[2] > 0
-            fout.write(
+            buf.append(
                 "<TR><TD><NUM>"
                 + str(cur_rank)
                 + "</NUM></TD><TD><NAME>"
@@ -632,7 +673,7 @@ class Tournament:
             )
             for engine_id_2, rating_2, engine_name_2, rating_m_2 in self.ratings:
                 if engine_id == engine_id_2:
-                    fout.write('<TD class="dash">-</TD>')
+                    buf.append('<TD class="dash">-</TD>')
                 else:
                     cur_mresult = self.mresult[engine_id][engine_id_2]
                     wins, losses, draws = cur_mresult[0], cur_mresult[1], cur_mresult[2]
@@ -662,7 +703,7 @@ class Tournament:
                             + str(match_games)
                             + " games)"
                         )
-                    fout.write(
+                    buf.append(
                         self._format_score_cell(
                             wins,
                             losses,
@@ -672,18 +713,22 @@ class Tournament:
                             reserve_draw_line=row_has_draws,
                         )
                     )
-            fout.write("</TR>\n")
-        fout.write("</TBODY>\n")
+            buf.append("</TR>\n")
+        buf.append("</TBODY>\n")
         colspan = 4 + len(self.ratings)
-        fout.write(
-            "<TFOOT><TR><TD colspan=\""
+        buf.append(
+            '<TFOOT><TR><TD colspan="'
             + str(colspan)
             + '" style="border:none;background:transparent;text-align:left;font-size:11px;color:#555;padding:4px 2px 0;">'
             "W:L = Wins:Losses &nbsp;|&nbsp; =D = Draws (shown when &gt; 0; hover cell for details)"
             "</TD></TR></TFOOT>\n"
         )
-        fout.write("</TABLE>\n</BODY>\n</HTML>\n")
-        fout.close()
+        buf.append("</TABLE>\n</BODY>\n</HTML>\n")
+        table_html = "".join(buf)
+        _atomic_write_text(result_path + slash + "_table.html", table_html, encoding="utf-8")
+        if live_sync is not None:
+            is_done = getattr(self, "leftmatches", 1) == 0
+            live_sync.enqueue_standings(table_html, is_finished=is_done)
         ssh_upload(result_path + slash + "_table.html", False)
 
     def print_statistics(self):
@@ -844,29 +889,23 @@ class Tournament:
     def save_state(self):
         result_path = self.curpath + slash + "result" + slash + tur_name
         state_path = result_path + slash + "state.txt"
-        fout = open(state_path, "w")
-        for match in self.matches:
-            fout.write(match.to_string() + "\n")
-        fout.close()
+        lines = [match.to_string() + "\n" for match in self.matches]
+        _atomic_write_text(state_path, "".join(lines), encoding="utf-8")
 
     def load_state(self):
         result_path = self.curpath + slash + "result" + slash + tur_name
         state_path = result_path + slash + "state.txt"
         try:
-            fin = open(state_path, "r")
-        except:
+            fin = open(state_path, "r", encoding="utf-8")
+        except OSError:
             return
-        # Read all existing state lines into a dict keyed by group_id.
-        # This allows new engines appended to the tournament config to be
-        # handled gracefully: their matches simply won't be found in the
-        # dict and will remain in the default unplayed state.
         state_dict = {}
         for line in fin:
             line = line.strip()
             if not line:
                 continue
             try:
-                group_id = eval(line.split("\t")[0])
+                group_id = ast.literal_eval(line.split("\t")[0])
                 state_dict[group_id] = line
             except Exception:
                 pass
@@ -1033,31 +1072,38 @@ class Client_state:
         )
         result_path = self.curpath + slash + "result" + slash + tur_name
         pos_path = result_path + slash + pos_name
-        fpos = open(pos_path, "w")
         if not (self.match.reverse ^ self.match.swapped):
-            fpos.write(
-                extend_pos(
-                    pos,
-                    self.match.board_size,
-                    self.match.player1[1],
-                    self.match.player2[1],
-                )
+            psq_content = extend_pos(
+                pos,
+                self.match.board_size,
+                self.match.player1[1],
+                self.match.player2[1],
             )
         else:
-            fpos.write(
-                extend_pos(
-                    pos,
-                    self.match.board_size,
-                    self.match.player2[1],
-                    self.match.player1[1],
-                )
+            psq_content = extend_pos(
+                pos,
+                self.match.board_size,
+                self.match.player2[1],
+                self.match.player1[1],
             )
         if self.match.swapped and result > 0:
             show_result = 3 - result
         else:
             show_result = result
-        fpos.write(str(show_result) + "," + self.tournament.tur_name + "\n")
-        fpos.close()
+        psq_content = psq_content + str(show_result) + "," + self.tournament.tur_name + "\n"
+        _atomic_write_text(pos_path, psq_content, encoding="utf-8")
+        if live_sync is not None and upload_offline_result:
+            live_sync.enqueue_match(
+                match_key=pos_name,
+                psq_text=psq_content,
+                result=show_result,
+                end_by=end_with,
+                round_no=round,
+                played_at=time.time(),
+                slot_key=self.addr,
+            )
+        elif live_sync is not None:
+            live_sync.remove_live_board(self.addr)
         if upload_offline_result:
             ssh_upload(pos_path, False)
         fmessage = open(result_path + slash + "message.txt", "a", encoding="utf-8")
@@ -1115,12 +1161,12 @@ class Client_state:
         self.tmp_message = None
         self.cur_message = None
 
+        cur_tur.leftmatches -= 1
         self.tournament.save_state()
         self.tournament.statistics()
-        self.tournament.print_table()
+        self.tournament.print_table(force_elo=(cur_tur.leftmatches == 0))
         self.tournament.print_statistics()
 
-        cur_tur.leftmatches -= 1
         if cur_tur.leftmatches == 0:
             return True
         else:
@@ -1146,48 +1192,34 @@ class Client_state:
         else:
             os.makedirs(tmp_path)
         pos_path = tmp_path + slash + pos_name
-        fpos = open(pos_path, "w")
         if not (self.match.reverse ^ self.match.swapped):
-            fpos.write(
-                extend_pos(
-                    self.cur_pos,
-                    self.match.board_size,
-                    self.match.player1[1],
-                    self.match.player2[1],
-                )
-            )
+            p1_name, p2_name = self.match.player1[1], self.match.player2[1]
         else:
-            fpos.write(
-                extend_pos(
-                    self.cur_pos,
-                    self.match.board_size,
-                    self.match.player2[1],
-                    self.match.player1[1],
-                )
+            p1_name, p2_name = self.match.player2[1], self.match.player1[1]
+        psq_text = extend_pos(self.cur_pos, self.match.board_size, p1_name, p2_name)
+        _atomic_write_text(pos_path, psq_text, encoding="utf-8")
+        if live_sync is not None and random.random() < upload_ratio:
+            live_sync.update_live_board(
+                slot_key=self.addr,
+                player1=p1_name.rsplit(".", 1)[0],
+                player2=p2_name.rsplit(".", 1)[0],
+                board_size=int(self.match.board_size),
+                psq_text=psq_text,
             )
-        fpos.close()
         if random.random() < upload_ratio:
             ssh_upload(pos_path, True)
 
     def save_message(self, message):
-        message = base64.b64decode(message)
+        message = base64.b64decode(message).decode("utf-8", errors="replace")
         if not self.cur_message:
             self.cur_message = message
         else:
             self.cur_message = self.cur_message + message
         message_name = self.addr.replace(".", "_").replace(":", "_") + ".txt"
         tmp_path = self.curpath + slash + "result" + slash + "tmp"
-        if os.path.exists(tmp_path):
-            if not os.path.isdir(tmp_path):
-                os.remove(tmp_path)
-                os.makedirs(tmp_path)
-        else:
-            os.makedirs(tmp_path)
+        os.makedirs(tmp_path, exist_ok=True)
         message_path = tmp_path + slash + message_name
-        fmessage = open(message_path, "w")
-        fmessage.write(self.cur_message)
-        fmessage.close()
-        # ssh_upload(message_path, True)
+        _atomic_write_text(message_path, self.cur_message, encoding="utf-8")
 
     def process(self, output_queue):
         if self.active:
@@ -1232,7 +1264,7 @@ class Client_state:
                 else:
                     output_queue.put((self.addr, "set real_time_message 0"))
             elif self.tmp_pos != None:
-                if tmp_pos.strip() == "swap":
+                if self.tmp_pos.strip() == "swap":
                     self.match.swapped = True
                 else:
                     self.save_pos(self.tmp_pos)
@@ -1283,120 +1315,147 @@ class Client_state:
                         self.ended_all = True
 
 
+def _get_rotating_logger(name, path, max_bytes=20 * 1024 * 1024, backup_count=3):
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    if not logger.handlers:
+        handler = RotatingFileHandler(
+            path, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8"
+        )
+        handler.setFormatter(logging.Formatter("[%(asctime)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
+        logger.addHandler(handler)
+    return logger
+
+
 def print_log(outstr, file=None):
+    global _main_logger, _net_logger
     curtime = time.time()
     strdate = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(curtime))
-    outstring = "[" + strdate + "]" + " " + outstr
     if not file:
-        print(outstring)
-        file = log_file
-    fout = open(file, "a")
-    fout.write(outstring)
-    fout.write("\n")
-    fout.close()
+        print("[" + strdate + "] " + outstr, flush=True)
+        target = log_file
+        if _main_logger is None:
+            _main_logger = _get_rotating_logger("gomocup_server_log", target)
+        _main_logger.info(outstr)
+    elif file == net_log_file:
+        if _net_logger is None:
+            _net_logger = _get_rotating_logger("gomocup_server_netlog", file)
+        _net_logger.info(outstr)
+    else:
+        with open(file, "a", encoding="utf-8") as fout:
+            fout.write("[" + strdate + "] " + outstr + "\n")
 
 
 def connect_addr(addr, trecv, conn):
-    outstr = "Client " + addr + " connected."
-    print_log(outstr)
-    trecvs[addr] = (trecv, conn)
+    print_log("Client " + addr + " connected.")
+    with state_lock:
+        trecvs[addr] = (trecv, conn)
 
 
 def disconnect_addr(addr):
-    outstr = "Client " + addr + " disconnected."
-    print_log(outstr)
-    if addr in trecvs.keys():
-        del trecvs[addr]
+    print_log("Client " + addr + " disconnected.")
+    with state_lock:
+        entry = trecvs.pop(addr, None)
+    if entry is not None:
+        try:
+            entry[1].close()
+        except Exception:
+            pass
+    if live_sync is not None:
+        live_sync.remove_live_board(addr)
+
+
+def _cleanup_disconnected_client(addr):
+    disconnect_addr(addr)
+    with state_lock:
+        cs = clients_state.pop(addr, None)
+        recv_str.pop(addr, None)
+    if cs is not None and cs.match is not None and cs.match.result is None:
+        print_log("Game " + repr(cs.match.group_id) + " failed on Client " + addr + ".")
+        cs.match.reinit()
 
 
 def recv_client(conn, addr):
-    global recv_str, recv_mutex
+    buf_bytes = bytearray()
     while True:
         try:
-            data = conn.recv(5242800).decode()
+            data = conn.recv(5242800)
             if not data:
-                disconnect_addr(addr)
+                _cleanup_disconnected_client(addr)
                 return
-            if recv_mutex.acquire():
-                if addr not in recv_str.keys():
-                    recv_str[addr] = ""
-                recv_str[addr] = recv_str[addr] + data
-                sdata = recv_str[addr].split("\n")
-                recv_str[addr] = sdata[-1]
-                sdata = sdata[:-1]
-                for edata in sdata:
-                    input_queue.put((addr, edata))
-                    out_str = repr(("input", addr, edata))
-                    print_log(out_str, net_log_file)
-                recv_mutex.release()
-        except:
-            disconnect_addr(addr)
-            if addr in clients_state.keys():
-                if clients_state[addr].match:
-                    if clients_state[addr].match.result == None:
-                        outstr = (
-                            "Game "
-                            + repr(clients_state[addr].match.group_id)
-                            + " failed on Client "
-                            + addr
-                            + "."
-                        )
-                        print_log(outstr)
-                        clients_state[addr].match.reinit()
-                del clients_state[addr]
+            buf_bytes.extend(data)
+            while True:
+                nl = buf_bytes.find(b"\n")
+                if nl == -1:
+                    break
+                raw_line = bytes(buf_bytes[:nl])
+                del buf_bytes[: nl + 1]
+                edata = raw_line.decode("utf-8", errors="replace").rstrip("\r")
+                input_queue.put((addr, edata))
+                print_log(repr(("input", addr, _summarize_net_msg(edata))), net_log_file)
+        except Exception:
+            _cleanup_disconnected_client(addr)
             return
 
 
 def output_client():
     while True:
-        while True:
+        try:
+            addr, outstr = output_queue.get(timeout=1.0)
+        except Empty:
+            continue
+        print_log(repr(("output", addr, _summarize_net_msg(outstr))), net_log_file)
+        with state_lock:
+            entry = trecvs.get(addr)
+        if entry is not None:
+            conn = entry[1]
             try:
-                addr, outstr = output_queue.get(timeout=1.0)
-                break
-            except Empty:
-                continue
-        out_str = repr(("output", addr, outstr))
-        if not outstr.startswith("engine send "):
-            print_log(out_str, net_log_file)
-        else:
-            print_log(repr(("output", addr, "engine send ********")), net_log_file)
-        if addr in trecvs.keys():
-            conn = trecvs[addr][1]
-            conn.sendall((outstr + "\n").encode())
-            if outstr == "end":
-                disconnect_addr(addr)
+                conn.sendall((outstr + "\n").encode("utf-8"))
+                if outstr == "end":
+                    disconnect_addr(addr)
+            except Exception as exc:
+                print_log(f"Send failed to Client {addr}: {exc}")
+                _cleanup_disconnected_client(addr)
 
 
 def accept_client(host, port):
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind((host, port))
-    s.listen(1)
+    s.listen(64)
     while True:
-        conn, addr = s.accept()
-        addr = addr[0] + ":" + str(addr[1])
+        conn, addr_tuple = s.accept()
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        addr = addr_tuple[0] + ":" + str(addr_tuple[1])
         trecv = threading.Thread(target=recv_client, args=(conn, addr), daemon=True)
+        with state_lock:
+            clients_state[addr] = Client_state(curpath, addr)
         connect_addr(addr, trecv, conn)
         trecv.start()
-        clients_state[addr] = Client_state(curpath, addr)
         input_queue.put((addr, "connected"))
-        out_str = repr(("input", addr, "connected"))
-        print_log(out_str, net_log_file)
-    conn.close()
+        print_log(repr(("input", addr, "connected")), net_log_file)
 
 
 def check_end():
     while True:
         end_flag = True
-        for client_addr, client in clients_state.items():
-            if not client.ended_all:
-                end_flag = False
+        with state_lock:
+            for _client_addr, client in clients_state.items():
+                if not client.ended_all:
+                    end_flag = False
+                    break
         if not output_queue.empty():
             end_flag = False
         if not ftp_queue.empty():
             end_flag = False
+        if live_sync is not None and live_sync.pending_count() > 0:
+            end_flag = False
         if tournament_state.leftmatches > 0:
             end_flag = False
         if end_flag:
+            if live_sync is not None:
+                live_sync.stop(flush_timeout=30.0)
             print_log("Server ended.")
             os._exit(0)
         time.sleep(1)
@@ -1558,20 +1617,40 @@ def ssh_upload(upfile, is_online):
 
 
 def ssh_upload_process():
-    global ftp_queue
-    if remote_info:
-        while True:
-            upfile, is_online = ftp_queue.get()
+    global ftp_queue, tra, sftp
+    if not remote_info:
+        return
+    backoff = 2.0
+    while True:
+        upfile, is_online = ftp_queue.get()
+        try:
+            if sftp is None or tra is None or not tra.is_active():
+                conn = ssh_connect()
+                if conn:
+                    tra, sftp = conn
+            r_path = remote_info[3] if is_online else remote_info[4]
+            if not r_path.endswith("/"):
+                r_path = r_path + "/"
             try:
-                if is_online:
-                    r_path = remote_info[3]
-                else:
-                    r_path = remote_info[4]
-                if not r_path[-1] == "/":
-                    r_path = r_path + "/"
-                sftp.put(upfile, r_path + upfile.split(slash)[-1])
-            except:
-                ftp_queue.put_to_head((upfile, is_online))
+                sftp.stat(r_path.rstrip("/"))
+            except IOError:
+                try:
+                    sftp.mkdir(r_path.rstrip("/"))
+                except IOError:
+                    pass
+            sftp.put(upfile, r_path + upfile.split(slash)[-1])
+            backoff = 2.0
+        except Exception as exc:
+            print_log(f"Legacy SFTP upload failed ({exc}); reconnecting in {backoff:.1f}s...")
+            try:
+                if tra is not None:
+                    tra.close()
+            except Exception:
+                pass
+            tra, sftp = None, None
+            ftp_queue.put_to_head((upfile, is_online))
+            time.sleep(backoff)
+            backoff = min(30.0, backoff * 1.8)
 
 
 def ssh_quit():
@@ -1599,6 +1678,22 @@ if __name__ == "__main__":
         "--no-web",
         action="store_true",
         help="Disable built-in web dashboard",
+    )
+    _argp.add_argument(
+        "--live-url",
+        default=os.environ.get("GOMOCUP_LIVE_URL", ""),
+        help="Gomocup Live v2 base URL (e.g. https://live.gomocup.org)",
+    )
+    _argp.add_argument(
+        "--live-token",
+        default=os.environ.get("GOMOCUP_LIVE_TOKEN", ""),
+        help="Gomocup Live v2 Bearer token (or set GOMOCUP_LIVE_TOKEN)",
+    )
+    _argp.add_argument(
+        "--season-year",
+        type=int,
+        default=None,
+        help="Optional season year for Gomocup Live v2 sync (e.g. 2027)",
     )
     _cli_args = _argp.parse_args()
 
@@ -1645,28 +1740,61 @@ if __name__ == "__main__":
     else:
         real_time_message = False
     try:
-        upload_ratio = string.atof(tournament["upload_ratio"])
-    except:
+        upload_ratio = float(tournament["upload_ratio"])
+    except Exception:
         upload_ratio = 1.0
     try:
-        upload_offline_result = int(tournament["upload_offline_result"])
-        if upload_offline_result == 1:
-            upload_offline_result = True
-        else:
-            upload_offline_result = False
-    except:
+        upload_offline_result = int(tournament["upload_offline_result"]) == 1
+    except Exception:
         upload_offline_result = True
-    remote_name = tournament["remote"]
+
+    remote_name = tournament.get("remote", "")
+    remote_cfg = {}
     if remote_name:
         remote_file = curpath + slash + "remote" + slash + remote_name + ".txt"
-        remote = read_tournament(remote_file)
-        remote_host = remote["host"]
-        remote_username = remote["username"]
-        remote_password = remote["password"]
-        remote_path = remote["remotepath"]
-        if not remote_path[-1] == "/":
+        if os.path.isfile(remote_file):
+            remote_cfg = read_tournament(remote_file)
+
+    # Prefer Gomocup Live v2 HTTPS batch sync when live_url is configured (CLI, env, or remote/*.txt).
+    # Legacy SFTP remains available as an opt-in fallback when host/username/password exist without live_url.
+    cfg_live_url = (_cli_args.live_url or remote_cfg.get("live_url") or "").strip()
+    cfg_live_token = (_cli_args.live_token or remote_cfg.get("live_token") or os.environ.get("GOMOCUP_LIVE_TOKEN") or "").strip()
+    cfg_season_year = _cli_args.season_year
+    if cfg_season_year is None and remote_cfg.get("season_year"):
+        try:
+            cfg_season_year = int(remote_cfg["season_year"])
+        except (ValueError, TypeError):
+            cfg_season_year = None
+
+    remote_info = None
+    tra, sftp = None, None
+    if cfg_live_url:
+        _src_dir = os.path.abspath(os.path.join(curpath, "..", "src"))
+        if os.path.isdir(_src_dir) and _src_dir not in sys.path:
+            sys.path.insert(0, _src_dir)
+        from gomocup.judge.live_sync import LiveSyncClient
+
+        result_dir_pre = curpath + slash + "result" + slash + tur_name
+        os.makedirs(result_dir_pre, exist_ok=True)
+        live_sync = LiveSyncClient(
+            live_url=cfg_live_url,
+            token=cfg_live_token,
+            division=tur_name,
+            season_year=cfg_season_year,
+            rule=int(rule),
+            board_size=int(board_size),
+            outbox_db_path=os.path.join(result_dir_pre, "live_sync.sqlite3"),
+            server_id=f"{socket.gethostname()}-{_cli_args.port}",
+        )
+        live_sync.start()
+    elif remote_cfg.get("host") and remote_cfg.get("username"):
+        remote_host = remote_cfg["host"]
+        remote_username = remote_cfg["username"]
+        remote_password = remote_cfg.get("password", "")
+        remote_path = remote_cfg.get("remotepath", "/")
+        if not remote_path.endswith("/"):
             remote_path = remote_path + "/"
-        remote_online_path = remote_path + "/"
+        remote_online_path = remote_path
         remote_tur_path = remote_path + tur_name + "/"
         remote_info = (
             remote_host,
@@ -1675,12 +1803,14 @@ if __name__ == "__main__":
             remote_online_path,
             remote_tur_path,
         )
-    else:
-        remote_info = None
     ftp_queue = Ftp_Queue()
-    tra = ssh_connect()
-    if tra:
-        tra, sftp = tra
+    if remote_info:
+        try:
+            conn = ssh_connect()
+            if conn:
+                tra, sftp = conn
+        except Exception as exc:
+            print(f"[WARNING] Initial legacy SFTP connect failed ({exc}); will retry in background.", flush=True)
     result_dir = curpath + slash + "result" + slash + tur_name
     if os.path.exists(result_dir):
         if not os.path.isdir(result_dir):
@@ -1712,6 +1842,9 @@ if __name__ == "__main__":
         real_time_pos,
         real_time_message,
     )
+
+    if live_sync is not None and upload_offline_result:
+        live_sync.backfill_result_dir(result_dir)
 
     host = "0.0.0.0"
     port = int(_cli_args.port)
@@ -1800,18 +1933,16 @@ if __name__ == "__main__":
     print_log("Server started.")
 
     while True:
-        while True:
-            try:
-                cur_input = input_queue.get(timeout=1.0)
-                break
-            except Empty:
-                continue
-        print(cur_input)
+        try:
+            cur_input = input_queue.get(timeout=1.0)
+        except Empty:
+            continue
         inaddr = cur_input[0]
         instr = cur_input[1].strip()
-        sinstr = re.split(r"\s", instr)
-        cur_client = clients_state[inaddr]
-        if len(sinstr) == 0:
+        sinstr = re.split(r"\s+", instr)
+        with state_lock:
+            cur_client = clients_state.get(inaddr)
+        if cur_client is None or len(sinstr) == 0 or not sinstr[0]:
             continue
         if sinstr[0].lower() == "connected":
             cur_client.active = False

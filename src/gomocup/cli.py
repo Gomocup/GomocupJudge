@@ -38,6 +38,14 @@ def main(argv=None):
     )
     test_parser.add_argument("args", nargs=argparse.REMAINDER)
 
+    from gomocup.bridge.renjucaffe import build_parser as build_rc_parser
+
+    rc_parser = sub.add_parser(
+        "renjucaffe",
+        help="Connect a pipe-protocol AI engine to Renju Caffe (Gomocup Unlimited Swap2 bridge)",
+    )
+    build_rc_parser(rc_parser)
+
     srv_parser = sub.add_parser(
         "server",
         help="Launch the GomocupJudge tournament server (with built-in live web viewer)",
@@ -63,6 +71,19 @@ def main(argv=None):
         "--no-web",
         action="store_true",
         help="Disable the built-in live web dashboard",
+    )
+    srv_parser.add_argument(
+        "--live-url",
+        help="Optional Gomocup Live v2 base URL (e.g. https://live.gomocup.org)",
+    )
+    srv_parser.add_argument(
+        "--live-token",
+        help="Optional Gomocup Live v2 Bearer token (or set GOMOCUP_LIVE_TOKEN)",
+    )
+    srv_parser.add_argument(
+        "--season-year",
+        type=int,
+        help="Optional season year for Gomocup Live sync (e.g. 2027)",
     )
     srv_parser.add_argument(
         "--dry-run", action="store_true", help="Print launch command without starting"
@@ -210,6 +231,34 @@ def main(argv=None):
             sys.argv = old_argv
         return
 
+    if args.command == "renjucaffe":
+        from gomocup.bridge.renjucaffe import RenjuCaffeBridge
+
+        if not args.key:
+            print(
+                "Error: --key (or RENJUCAFFE_BOT_KEY environment variable) is required.",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        bridge = RenjuCaffeBridge(
+            host=args.host,
+            name=args.name,
+            key=args.key,
+            ai=args.ai,
+            board_size=args.board_size,
+            rule=args.rule,
+            timeout_turn_ms=args.timeout_turn,
+            timeout_match_ms=args.timeout_match,
+            max_memory=args.max_memory,
+            cwd=args.cwd,
+            poll_interval=args.poll_interval,
+        )
+        try:
+            bridge.run_forever()
+        except KeyboardInterrupt:
+            print("\n[renjucaffe] stopped by user.", flush=True)
+        return
+
     if args.command == "server":
         from gomocup.judge.launcher import run_server
 
@@ -221,6 +270,9 @@ def main(argv=None):
             web_host=args.web_host,
             web_port=args.web_port,
             no_web=args.no_web,
+            live_url=args.live_url,
+            live_token=args.live_token,
+            season_year=args.season_year,
         )
         if rc:
             sys.exit(rc)

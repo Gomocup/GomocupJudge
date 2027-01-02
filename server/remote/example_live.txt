@@ -1,0 +1,12 @@
+# Gomocup Live v2 HTTPS Batch Sync configuration (recommended default)
+# Create a token in https://live.gomocup.org/admin/ -> Ingest Tokens.
+# You may omit live_token here and export GOMOCUP_LIVE_TOKEN in your environment instead.
+live_url = https://live.gomocup.org
+live_token = gcl_REPLACE_WITH_TOKEN_FROM_LIVE_ADMIN
+season_year = 2027
+
+# Legacy SFTP fallback (optional, deprecated — only used if live_url is omitted):
+# host = live.gomocup.org:22
+# username = gomocup
+# password = ...
+# remotepath = /home/gomocup/online/static/online/

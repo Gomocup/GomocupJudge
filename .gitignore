@@ -91,6 +91,7 @@ ENV/
 
 *~
 server/remote/*.txt
+!server/remote/example_live.txt
 server/tournament/*.txt
 server/opening/*.txt
 server/engine/*.zip
