@@ -6,6 +6,8 @@ This repository hosts both:
 1. The **`gomocup`** pure-Python PyPI package (`src/gomocup/`), designed as an umbrella toolkit for Gomocup utilities — starting with engine ZIP validation, CPU ISA-aware executable selection, Gomocup protocol drivers, match refereeing, and Renju forbidden-move checking.
 2. The **GomocupJudge** distributed tournament server and client (`server/`, `client/`) used to run live Gomocup tournaments and publish crosstables to [live.gomocup.org](https://live.gomocup.org).
 
+> **Running a live tournament?** See the complete step-by-step **[Organizer & AI Agent Operations Guide](doc/ORGANIZER_GUIDE.md)** for setting up a season on Gomocup Live v2, issuing Ingest Tokens, configuring multi-division tournaments, binding CPU cores, and verifying live streaming.
+
 ---
 
 ## Installation

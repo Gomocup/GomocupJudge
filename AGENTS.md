@@ -17,6 +17,7 @@ Concise guide for AI coding agents working in this repository (`GomocupJudge` / 
 - **`server/server.py`**: standalone tournament coordinator (not yet packaged inside `src/gomocup/`). Key features:
   - `Tournament.print_table()` emits `_table.html` with stacked `W:L` / `=D` draw display (blank `&nbsp;` placeholder on rows that have draws so `W:L` stays horizontally aligned), unplayed `0:0` as `class="dash unplayed"`, `title` tooltips, `<tfoot/>` legend, and UTF-8 + `html.escape()`.
   - `Tournament.assign_match()` uses round-synced wave-climax scheduling: avoid active pair/engine collisions → immediate color-swapped return game → `match.round` sync → balanced engine wave → `-abs(elo1 - elo2)` then `elo1 + elo2` so each round peaks with its closest/top rivalries.
+- **`doc/ORGANIZER_GUIDE.md`**: complete, actionable step-by-step operations manual (for both human organizers and AI agents) covering Gomocup Live v2 season/opening/token setup, multi-division `GomocupJudge` configuration, CPU-pinned client launching, outbox monitoring, crash recovery, and verification checklists.
 - **`doc/GomocupProtocol.md`**: external protocol spec mirror; keep accurate and avoid rewriting lightly.
 - **`BayesElo/`** & **`server/bayeselo.exe`**: C++ rating tool used by `server/server.py`.
 

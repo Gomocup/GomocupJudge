@@ -131,6 +131,38 @@ def test_netlog_redaction():
     assert "match finished" in fin_sum and "result=1" in fin_sum and len(fin_sum) < 120
 
 
+def test_parse_match_finished_and_config_comments():
+    assert server.parse_match_finished_command("match finished MjAsOSw= TVNH 1 0") == (
+        "MjAsOSw=",
+        "TVNH",
+        "1",
+        "0",
+    )
+    # Empty pos and/or empty msg (e.g. engine timed out/crashed before move 1)
+    assert server.parse_match_finished_command("match finished   2 2") == ("", "", "2", "2")
+    assert server.parse_match_finished_command("match finished MjAsOSw=  1 0") == (
+        "MjAsOSw=",
+        "",
+        "1",
+        "0",
+    )
+    assert server.parse_match_finished_command("match finished  TVNH 2 4") == (
+        "",
+        "TVNH",
+        "2",
+        "4",
+    )
+    assert server.parse_match_finished_command("match new foo") is None
+
+    # Config parser ignores comments and splits only on first '='
+    assert server.parse_line_tournament("# live_url = https://ignored.example") is None
+    assert server.parse_line_tournament("   ") is None
+    assert server.parse_line_tournament("live_url = https://live.gomocup.org?a=1") == (
+        "live_url",
+        "https://live.gomocup.org?a=1",
+    )
+
+
 def test_renjucaffe_action_parsing_and_turn_logic():
     assert parse_engine_action("MESSAGE thinking...") is None
     assert parse_engine_action("DEBUG depth=10") is None

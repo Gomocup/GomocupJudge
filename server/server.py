@@ -1096,7 +1096,7 @@ class Client_state:
             live_sync.enqueue_match(
                 match_key=pos_name,
                 psq_text=psq_content,
-                result=show_result,
+                result=result_raw,
                 end_by=end_with,
                 round_no=round,
                 played_at=time.time(),
@@ -1315,17 +1315,33 @@ class Client_state:
                         self.ended_all = True
 
 
+_log_lock = threading.Lock()
+
+
 def _get_rotating_logger(name, path, max_bytes=20 * 1024 * 1024, backup_count=3):
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.INFO)
-    logger.propagate = False
-    if not logger.handlers:
-        handler = RotatingFileHandler(
-            path, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8"
-        )
-        handler.setFormatter(logging.Formatter("[%(asctime)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
-        logger.addHandler(handler)
-    return logger
+    with _log_lock:
+        logger = logging.getLogger(name)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
+        if not logger.handlers:
+            handler = RotatingFileHandler(
+                path, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8"
+            )
+            handler.setFormatter(logging.Formatter("[%(asctime)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
+            logger.addHandler(handler)
+        return logger
+
+
+def parse_match_finished_command(instr):
+    """Parse 'match finished <pos_b64> <msg_b64> <result> <end_with>' preserving empty base64 fields."""
+    parts = instr.rstrip("\r\n").split(" ")
+    if len(parts) < 6 or parts[0].lower() != "match" or parts[1].lower() != "finished":
+        return None
+    pos = parts[2]
+    message = parts[3]
+    result = parts[4]
+    end_with = parts[5]
+    return pos, message, result, end_with
 
 
 def print_log(outstr, file=None):
@@ -1354,10 +1370,10 @@ def connect_addr(addr, trecv, conn):
 
 
 def disconnect_addr(addr):
-    print_log("Client " + addr + " disconnected.")
     with state_lock:
         entry = trecvs.pop(addr, None)
     if entry is not None:
+        print_log("Client " + addr + " disconnected.")
         try:
             entry[1].close()
         except Exception:
@@ -1463,7 +1479,10 @@ def check_end():
 
 def parse_line_tournament(line):
     try:
-        left, right = line.split("=")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            return None
+        left, right = stripped.split("=", 1)
         left = left.strip()
         right = right.strip()
         right = re.sub(r"\s+", " ", right)
@@ -1471,7 +1490,7 @@ def parse_line_tournament(line):
             return (left, right.split(" "))
         else:
             return (left, right)
-    except:
+    except Exception:
         return None
 
 
@@ -1980,21 +1999,19 @@ if __name__ == "__main__":
                 cur_client.has_player2 = None
                 cur_client.process(output_queue)
         elif sinstr[0].lower() == "match":
-            if sinstr[1].lower() == "finished":
-                pos = sinstr[2]
-                message = sinstr[3]
-                result = sinstr[4]
-                end_with = sinstr[5]
+            parsed_fin = parse_match_finished_command(instr)
+            if parsed_fin is not None:
+                pos, message, result, end_with = parsed_fin
                 cur_client.end(pos, message, result, end_with)
                 cur_client.process(output_queue)
         elif sinstr[0].lower() == "pos":
             if real_time_pos:
-                tmp_pos = sinstr[1]
+                tmp_pos = sinstr[1] if len(sinstr) > 1 else ""
                 cur_client.tmp_pos = tmp_pos
                 cur_client.process(output_queue)
         elif sinstr[0].lower() == "message":
             if real_time_message:
-                tmp_message = sinstr[1]
+                tmp_message = sinstr[1] if len(sinstr) > 1 else ""
                 cur_client.tmp_message = tmp_message
                 cur_client.process(output_queue)
         elif sinstr[0].lower() == "blacklist":
